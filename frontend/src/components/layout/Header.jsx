@@ -6,9 +6,9 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { notificationApi } from '../../api/notificationApi';
 import Badge from '../common/Badge';
 
-export const Header = ({ toggleSidebar }) => {
+export const Header = ({ toggleSidebar, sidebarCollapsed }) => {
   const { user, isAuthenticated, logout } = useAuth();
-  const { lang, setLang } = useLanguage();
+  const { lang, setLang, t } = useLanguage();
 
   const { data: inboxRes } = useQuery({
     queryKey: ['notifications', 'inbox', 'header-badge'],
@@ -26,20 +26,27 @@ export const Header = ({ toggleSidebar }) => {
     <header className="idms-header d-flex align-items-center justify-content-between px-3">
       <div className="d-flex align-items-center gap-3">
         <button
-          className="btn btn-sm btn-outline-secondary d-md-none"
+          type="button"
+          className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center"
           onClick={toggleSidebar}
-          aria-label="Toggle navigation"
+          aria-label={t('নেভিগেশন টগল করুন', 'Toggle navigation')}
+          aria-expanded={!sidebarCollapsed}
+          title={t('সাইডবার লুকান/দেখান', 'Collapse / Expand Sidebar')}
         >
-          <i className="bi bi-list fs-5"></i>
+          <i className={`bi ${sidebarCollapsed ? 'bi-layout-sidebar-inset' : 'bi-list'} fs-5`}></i>
         </button>
 
         <Link to="/dashboard" className="text-decoration-none d-flex align-items-center gap-2">
-          <div className="rounded-circle bg-success text-white d-flex align-items-center justify-content-center shadow-sm" style={{ width: 38, height: 38 }}>
-            <i className="bi bi-shield-check fs-5"></i>
-          </div>
+          <img
+            src="/govt-logo.svg"
+            alt={t('গণপ্রজাতন্ত্রী বাংলাদেশ সরকার', 'Government of Bangladesh')}
+            className="idms-brand-logo"
+          />
           <div>
-            <div className="idms-brand-title">আইডিএমএস | IDMS</div>
-            <div className="idms-brand-subtitle d-none d-sm-block">দুর্যোগ ব্যবস্থাপনা ও ত্রাণ মন্ত্রণালয়</div>
+            <div className="idms-brand-title">{t('আইডিএমএস | IDMS', 'IDMS')}</div>
+            <div className="idms-brand-subtitle d-none d-sm-block">
+              {t('দুর্যোগ ব্যবস্থাপনা ও ত্রাণ মন্ত্রণালয়', 'Ministry of Disaster Management & Relief')}
+            </div>
           </div>
         </Link>
       </div>
@@ -50,8 +57,12 @@ export const Header = ({ toggleSidebar }) => {
           <div className="d-none d-lg-flex align-items-center gap-2 px-3 py-1 bg-light border rounded">
             <i className="bi bi-geo-alt-fill text-danger"></i>
             <div className="small">
-              <span className="text-muted">আওতাধীন এলাকা: </span>
-              <strong className="text-secondary">{scope.name_bn || scope.name_en || 'জাতীয়'}</strong>
+              <span className="text-muted">{t('আওতাধীন এলাকা:', 'Scope:')} </span>
+              <strong className="text-secondary">
+                {lang === 'en'
+                  ? (scope.name_en || scope.name_bn || 'National')
+                  : (scope.name_bn || scope.name_en || 'জাতীয়')}
+              </strong>
             </div>
             <Badge tier={scope.tier_level || 'NATIONAL'}>
               {scope.tier_level || 'NATIONAL'}
@@ -118,14 +129,14 @@ export const Header = ({ toggleSidebar }) => {
               <li>
                 <Link className="dropdown-item d-flex align-items-center gap-2" to="/system/health">
                   <i className="bi bi-activity text-info"></i>
-                  <span>সিস্টেম স্বাস্থ্য (Health)</span>
+                  <span>{t('সিস্টেম স্বাস্থ্য', 'System Health')}</span>
                 </Link>
               </li>
               <li><hr className="dropdown-divider" /></li>
               <li>
                 <button className="dropdown-item text-danger d-flex align-items-center gap-2" onClick={logout}>
                   <i className="bi bi-box-arrow-right"></i>
-                  <span>লগআউট (Logout)</span>
+                  <span>{t('লগআউট', 'Logout')}</span>
                 </button>
               </li>
             </ul>
@@ -133,7 +144,7 @@ export const Header = ({ toggleSidebar }) => {
         ) : (
           <Link to="/login" className="btn btn-success btn-sm d-flex align-items-center gap-1">
             <i className="bi bi-key-fill"></i>
-            <span>লগইন (SSO)</span>
+            <span>{t('লগইন (SSO)', 'Login (SSO)')}</span>
           </Link>
         )}
       </div>

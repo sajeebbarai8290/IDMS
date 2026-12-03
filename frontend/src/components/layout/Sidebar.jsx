@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { canInitiateNid, canViewNid } from '../../modules/nid/utils/nidPermissions';
@@ -48,10 +48,14 @@ import {
 } from '../../modules/audit/utils/auditPermissions';
 import { canViewGisMap } from '../../modules/gis/utils/gisPermissions';
 
-export const Sidebar = ({ isOpen }) => {
+const STORAGE_KEY = 'idms_sidebar_expanded_groups';
+
+export const Sidebar = ({ isOpen, isCollapsed, onNavigate }) => {
   const { user } = useAuth();
   const { t } = useLanguage();
+  const location = useLocation();
   const role = user?.roles?.[0] || 'GUEST';
+
   const showNidView = canViewNid(user);
   const showNidInitiate = canInitiateNid(user);
   const showDisasterCreate = canCreateDisaster(user);
@@ -85,534 +89,499 @@ export const Sidebar = ({ isOpen }) => {
   const showAuditPii = canViewPiiAuditLogs(user);
   const showGisMap = canViewGisMap(user);
 
+  const sections = useMemo(() => {
+    const list = [
+      {
+        id: 'main',
+        title: t('প্রধান মেনু', 'Main Menu'),
+        prefixes: ['/dashboard', '/system'],
+        items: [
+          { to: '/dashboard', icon: 'bi-speedometer2', label: t('ড্যাশবোর্ড', 'Dashboard') },
+          { to: '/system/health', icon: 'bi-heart-pulse-fill text-danger', label: t('সিস্টেম অবস্থা', 'System Health') },
+        ],
+      },
+      {
+        id: 'm01',
+        title: t('উপকারভোগী ব্যবস্থাপনা (M01)', 'Beneficiary Management (M01)'),
+        prefixes: ['/beneficiary'],
+        items: [
+          { to: '/beneficiary/dashboard', icon: 'bi-pie-chart-fill text-primary', label: t('উপকারভোগী ড্যাশবোর্ড', 'Beneficiary Dashboard') },
+          { to: '/beneficiary/households', icon: 'bi-people-fill text-info', label: t('মাস্টার রেজিস্ট্রি', 'Master Registry') },
+          { to: '/beneficiary/register', icon: 'bi-person-plus-fill text-success', label: t('নতুন পরিবার নিবন্ধন', 'Register Household') },
+          { to: '/beneficiary/duplicates', icon: 'bi-person-exclamation text-danger', label: t('ডুপ্লিকেট পর্যালোচনা', 'Duplicate Review') },
+          { to: '/beneficiary/import-export', icon: 'bi-file-earmark-excel-fill text-success', label: t('ইমপোর্ট ও এক্সপোর্ট', 'Import & Export') },
+        ],
+      },
+      {
+        id: 'm02',
+        visible: showNidView,
+        title: t('জাতীয় পরিচয়পত্র যাচাই (M02)', 'NID Verification (M02)'),
+        prefixes: ['/nid'],
+        items: [
+          { to: '/nid/dashboard', icon: 'bi-person-vcard-fill text-primary', label: t('এনআইডি ড্যাশবোর্ড', 'NID Dashboard') },
+          ...(showNidInitiate
+            ? [{ to: '/nid/verify', icon: 'bi-patch-check-fill text-success', label: t('এনআইডি যাচাই করুন', 'Verify NID') }]
+            : []),
+          { to: '/nid/verifications', icon: 'bi-clock-history text-info', label: t('যাচাই ইতিহাস', 'Verification History') },
+        ],
+      },
+      {
+        id: 'm03',
+        title: t('দুর্যোগ তথ্য ব্যবস্থাপনা (M03)', 'Disaster Info (M03)'),
+        prefixes: ['/disaster'],
+        items: [
+          { to: '/disaster/dashboard', icon: 'bi-tsunami text-danger', label: t('দুর্যোগ ড্যাশবোর্ড', 'Disaster Dashboard') },
+          { to: '/disaster/events', icon: 'bi-exclamation-diamond text-warning', label: t('দুর্যোগ তালিকা', 'Disaster Registry') },
+          ...(showDisasterCreate
+            ? [{ to: '/disaster/events/new', icon: 'bi-plus-circle-fill text-danger', label: t('নতুন দুর্যোগ নিবন্ধন', 'Register Disaster') }]
+            : []),
+          { to: '/disaster/map', icon: 'bi-map-fill text-primary', label: t('জিআইএস মানচিত্র', 'GIS Disaster Map') },
+        ],
+      },
+      {
+        id: 'm04',
+        title: t('ত্রাণ বিতরণ ব্যবস্থাপনা (M04)', 'Relief Distribution (M04)'),
+        prefixes: ['/relief'],
+        items: [
+          { to: '/relief/dashboard', icon: 'bi-box-seam-fill text-success', label: t('ত্রাণ ড্যাশবোর্ড', 'Relief Dashboard') },
+          { to: '/relief/requisitions', icon: 'bi-file-earmark-text text-primary', label: t('ত্রাণ চাহিদাপত্র', 'Requisitions') },
+          ...(showReliefReqCreate
+            ? [{ to: '/relief/requisitions/new', icon: 'bi-plus-circle text-success', label: t('নতুন চাহিদাপত্র', 'New Requisition') }]
+            : []),
+          { to: '/relief/allocations', icon: 'bi-truck text-info', label: t('ত্রাণ বরাদ্দ আদেশ', 'Allocations') },
+          ...(showReliefAllocCreate
+            ? [{ to: '/relief/allocations/new', icon: 'bi-clipboard-plus text-primary', label: t('নতুন বরাদ্দ আদেশ', 'New Allocation') }]
+            : []),
+          {
+            to: '/relief/distributions',
+            icon: 'bi-hand-index-thumb-fill text-warning',
+            label: showReliefDistribute
+              ? t('ত্রাণ বিতরণ ও ভাউচার', 'Handover & Vouchers')
+              : t('বিতরণ ভাউচার লেজার', 'Distribution Ledger'),
+          },
+        ],
+      },
+      {
+        id: 'm05',
+        title: t('দুর্যোগ সাড়াদান ব্যবস্থাপনা (M05)', 'Disaster Response (M05)'),
+        prefixes: ['/response'],
+        items: [
+          { to: '/response/dashboard', icon: 'bi-broadcast-pin text-danger', label: t('সাড়াদান ড্যাশবোর্ড', 'Response Dashboard') },
+          { to: '/response/operations', icon: 'bi-shield-exclamation text-primary', label: t('সাড়াদান অভিযানসমূহ', 'Response Operations') },
+          ...(showResponseOpCreate
+            ? [{ to: '/response/operations/new', icon: 'bi-plus-circle text-danger', label: t('নতুন অভিযান তৈরি', 'New Operation') }]
+            : []),
+          { to: '/response/map', icon: 'bi-map text-success', label: t('সাড়াদান জিআইএস মানচিত্র', 'Response GIS Map') },
+        ],
+      },
+      {
+        id: 'm06',
+        title: t('প্রকল্প ব্যবস্থাপনা (M06)', 'Project Management (M06)'),
+        prefixes: ['/project'],
+        items: [
+          { to: '/project/dashboard', icon: 'bi-kanban-fill text-primary', label: t('প্রকল্প ড্যাশবোর্ড', 'Project Dashboard') },
+          { to: '/project/schemes', icon: 'bi-list-check text-info', label: t('প্রকল্প তালিকা', 'Project Registry') },
+          ...(showProjectCreate
+            ? [{ to: '/project/schemes/new', icon: 'bi-plus-circle text-primary', label: t('নতুন প্রকল্প নিবন্ধন', 'Register Project') }]
+            : []),
+          { to: '/project/reports', icon: 'bi-file-earmark-bar-graph text-warning', label: t('প্রকল্প প্রতিবেদন', 'Project Reports') },
+          { to: '/project/map', icon: 'bi-geo-alt-fill text-success', label: t('প্রকল্প জিআইএস মানচিত্র', 'Project GIS Map') },
+        ],
+      },
+      {
+        id: 'm07',
+        title: t('সম্পদ ব্যবস্থাপনা (M07)', 'Resource Management (M07)'),
+        prefixes: ['/resource'],
+        items: [
+          { to: '/resource/dashboard', icon: 'bi-truck-front-fill text-primary', label: t('সম্পদ ড্যাশবোর্ড', 'Resource Dashboard') },
+          { to: '/resource/assets', icon: 'bi-boxes text-info', label: t('সম্পদ রেজিস্টার', 'Resource Register') },
+          ...(showResourceCreate
+            ? [{ to: '/resource/assets/new', icon: 'bi-plus-circle text-primary', label: t('নতুন সম্পদ নিবন্ধন', 'Register Resource') }]
+            : []),
+          { to: '/resource/allocations', icon: 'bi-send-check text-success', label: t('সম্পদ বরাদ্দ ও ব্যবহার', 'Allocations & Returns') },
+          { to: '/resource/maintenance', icon: 'bi-wrench-adjustable-circle text-warning', label: t('রক্ষণাবেক্ষণ ও পরিদর্শন', 'Maintenance & Alerts') },
+          { to: '/resource/human-deployments', icon: 'bi-people-fill text-secondary', label: t('মানবসম্পদ মোতায়েন', 'Human Resources') },
+          { to: '/resource/map', icon: 'bi-geo-alt-fill text-danger', label: t('সম্পদ জিআইএস মানচিত্র', 'Resource GIS Map') },
+        ],
+      },
+      {
+        id: 'm08',
+        title: t('গুদাম ও মজুদ ব্যবস্থাপনা (M08)', 'Warehouse & Inventory (M08)'),
+        prefixes: ['/warehouse'],
+        items: [
+          { to: '/warehouse/dashboard', icon: 'bi-building-fill-check text-primary', label: t('গুদাম ড্যাশবোর্ড ও সতর্কতা', 'Warehouse Dashboard') },
+          { to: '/warehouse/facilities', icon: 'bi-houses-fill text-info', label: t('গুদাম ও সংরক্ষণাগার', 'Warehouses') },
+          ...(showWarehouseManage
+            ? [{ to: '/warehouse/facilities/new', icon: 'bi-plus-circle text-primary', label: t('নতুন গুদাম নিবন্ধন', 'Register Warehouse') }]
+            : []),
+          { to: '/warehouse/items', icon: 'bi-tags-fill text-secondary', label: t('পণ্য ক্যাটালগ (Items)', 'Inventory Items') },
+          { to: '/warehouse/inventory', icon: 'bi-boxes text-success', label: t('মজুদ ও অপরিবর্তনীয় লেজার', 'Stock & Ledger') },
+          { to: '/warehouse/receipts', icon: 'bi-box-arrow-in-down text-success', label: t('ক্রয় ও মালামাল গ্রহণ (GRN)', 'Receiving (GRN)') },
+          { to: '/warehouse/transfers', icon: 'bi-arrow-left-right text-primary', label: t('আন্তঃগুদাম স্থানান্তর', 'Warehouse Transfers') },
+          { to: '/warehouse/relief-issue', icon: 'bi-truck text-warning', label: t('ত্রাণ বরাদ্দ স্টক ইস্যু', 'Relief Stock Issue') },
+          { to: '/warehouse/reports', icon: 'bi-file-earmark-spreadsheet-fill text-danger', label: t('গুদাম প্রতিবেদনসমূহ', 'Warehouse Reports') },
+        ],
+      },
+      {
+        id: 'm09',
+        title: t('ক্ষয়ক্ষতি নিরূপণ - ডি-ফর্ম (M09)', 'Damage Assessment (M09)'),
+        prefixes: ['/damage'],
+        items: [
+          { to: '/damage/dashboard', icon: 'bi-clipboard2-data-fill text-danger', label: t('ক্ষয়ক্ষতি ড্যাশবোর্ড', 'Damage Dashboard') },
+          { to: '/damage/assessments', icon: 'bi-list-ul text-primary', label: t('ডি-ফর্ম তালিকা', 'D-Form Registry') },
+          ...(showDamageCreate
+            ? [{ to: '/damage/assessments/new', icon: 'bi-plus-circle-fill text-danger', label: t('নতুন ডি-ফর্ম নিবন্ধন', 'New D-Form') }]
+            : []),
+          { to: '/damage/map', icon: 'bi-geo-alt-fill text-warning', label: t('ক্ষয়ক্ষতি জিআইএস ও হিটম্যাপ', 'Damage GIS & Heatmap') },
+          { to: '/damage/reports', icon: 'bi-file-earmark-bar-graph-fill text-success', label: t('ক্ষয়ক্ষতি প্রতিবেদন', 'Damage Reports') },
+        ],
+      },
+      {
+        id: 'm10',
+        title: t('স্বেচ্ছাসেবক ব্যবস্থাপনা (M10)', 'Volunteer Management (M10)'),
+        prefixes: ['/volunteer'],
+        items: [
+          { to: '/volunteer/dashboard', icon: 'bi-people-fill text-primary', label: t('স্বেচ্ছাসেবক ড্যাশবোর্ড', 'Volunteer Dashboard') },
+          { to: '/volunteer/volunteers', icon: 'bi-person-lines-fill text-info', label: t('স্বেচ্ছাসেবক রোস্টার', 'Volunteer Roster') },
+          ...(showVolunteerCreate
+            ? [{ to: '/volunteer/volunteers/new', icon: 'bi-person-plus-fill text-success', label: t('নতুন স্বেচ্ছাসেবক নিবন্ধন', 'Register Volunteer') }]
+            : []),
+          { to: '/volunteer/organizations', icon: 'bi-building-check text-secondary', label: t('স্বেচ্ছাসেবক সংগঠন', 'Organizations') },
+          { to: '/volunteer/deployments', icon: 'bi-send-check-fill text-danger', label: t('মোতায়েন ও উপস্থিতি', 'Deployments & Attendance') },
+          { to: '/volunteer/training', icon: 'bi-mortarboard-fill text-warning', label: t('প্রশিক্ষণ ও সনদ', 'Training & Certificates') },
+          { to: '/volunteer/reports', icon: 'bi-file-earmark-spreadsheet text-success', label: t('স্বেচ্ছাসেবক প্রতিবেদন', 'Volunteer Reports') },
+        ],
+      },
+      {
+        id: 'm11',
+        visible: showWorkflowView,
+        title: t('কর্মপ্রবাহ ব্যবস্থাপনা (M11)', 'Workflow Management (M11)'),
+        prefixes: ['/workflow'],
+        items: [
+          { to: '/workflow/dashboard', icon: 'bi-diagram-3-fill text-primary', label: t('কর্মপ্রবাহ ড্যাশবোর্ড', 'Workflow Dashboard') },
+          { to: '/workflow/instances', icon: 'bi-list-check text-info', label: t('অনুমোদন ও কর্মপ্রবাহ সারি', 'Approval Queues') },
+          ...(showWorkflowSubmit
+            ? [{ to: '/workflow/submit', icon: 'bi-send-plus-fill text-success', label: t('নতুন অনুমোদন আবেদন', 'Submit Request') }]
+            : []),
+          ...(showWorkflowDelegations
+            ? [{ to: '/workflow/delegations', icon: 'bi-person-check-fill text-warning', label: t('প্রতিনিধিত্ব নিয়মাবলী', 'Delegations') }]
+            : []),
+          ...(showWorkflowConfig
+            ? [{ to: '/workflow/configurations', icon: 'bi-sliders text-dark', label: t('কর্মপ্রবাহ কনফিগারেশন', 'Workflow Configs') }]
+            : []),
+        ],
+      },
+      {
+        id: 'm12',
+        visible: showUsersView || showRolesView,
+        title: t('ব্যবহারকারী ও আরবিএসি (M12)', 'User & Access (M12)'),
+        prefixes: ['/user-management'],
+        items: [
+          ...(showUsersView
+            ? [
+                { to: '/user-management/dashboard', icon: 'bi-person-gear text-primary', label: t('ব্যবহারকারী ড্যাশবোর্ড', 'User Dashboard') },
+                { to: '/user-management/users', icon: 'bi-people-fill text-info', label: t('ব্যবহারকারী তালিকা', 'User Directory') },
+              ]
+            : []),
+          ...(showUsersCreate
+            ? [{ to: '/user-management/users/new', icon: 'bi-person-plus-fill text-success', label: t('নতুন ব্যবহারকারী', 'Provision User') }]
+            : []),
+          ...(showRolesView
+            ? [
+                {
+                  to: '/user-management/roles',
+                  icon: 'bi-shield-lock-fill text-warning',
+                  label: showRolesManage ? t('ভূমিকা ও অনুমতি', 'Roles & Permissions') : t('ভূমিকা তালিকা', 'View Roles'),
+                },
+              ]
+            : []),
+          ...(showUsersView
+            ? [{ to: '/user-management/organizations', icon: 'bi-building-fill text-secondary', label: t('সংগঠন ব্যবস্থাপনা', 'Organizations') }]
+            : []),
+        ],
+      },
+      {
+        id: 'm13',
+        title: t('বিজ্ঞপ্তি ও সতর্কতা (M13)', 'Notifications & Alerts (M13)'),
+        prefixes: ['/notifications'],
+        items: [
+          { to: '/notifications/inbox', icon: 'bi-inbox-fill text-primary', label: t('আমার ইনবক্স', 'My Inbox') },
+          ...(showNotifLogs
+            ? [
+                { to: '/notifications/dashboard', icon: 'bi-bell-fill text-warning', label: t('বিজ্ঞপ্তি ড্যাশবোর্ড', 'Notification Dashboard') },
+                { to: '/notifications/alerts', icon: 'bi-exclamation-triangle-fill text-danger', label: t('সতর্কতা ও নিয়ম', 'Alerts & Rules') },
+              ]
+            : []),
+          ...(showNotifSend
+            ? [{ to: '/notifications/send', icon: 'bi-megaphone-fill text-danger', label: t('বিজ্ঞপ্তি প্রেরণ', 'Send Notification') }]
+            : []),
+          ...(showNotifTemplates
+            ? [{ to: '/notifications/templates', icon: 'bi-file-earmark-richtext text-info', label: t('বিজ্ঞপ্তি টেমপ্লেট', 'Templates') }]
+            : []),
+          ...(showNotifLogs
+            ? [{ to: '/notifications/logs', icon: 'bi-journal-text text-secondary', label: t('ডেলিভারি লগ', 'Delivery Logs') }]
+            : []),
+          { to: '/notifications/preferences', icon: 'bi-sliders text-success', label: t('পছন্দ ও ডিভাইস', 'Preferences & Devices') },
+        ],
+      },
+      {
+        id: 'm14',
+        visible: showDocView || showDocUpload,
+        title: t('নথিপত্র ব্যবস্থাপনা (M14)', 'Document Management (M14)'),
+        prefixes: ['/documents'],
+        items: [
+          ...(showDocView
+            ? [
+                { to: '/documents/dashboard', icon: 'bi-folder2-open text-primary', label: t('নথি ড্যাশবোর্ড', 'Document Dashboard') },
+                { to: '/documents', end: true, icon: 'bi-files text-info', label: t('কেন্দ্রীয় নথিপত্র', 'Document Registry') },
+              ]
+            : []),
+          ...(showDocUpload
+            ? [{ to: '/documents/upload', icon: 'bi-cloud-upload-fill text-success', label: t('নতুন নথি আপলোড', 'Upload Document') }]
+            : []),
+          ...(showDocCategories
+            ? [{ to: '/documents/categories', icon: 'bi-tags-fill text-warning', label: t('নথি ক্যাটাগরি', 'Document Categories') }]
+            : []),
+        ],
+      },
+      {
+        id: 'm15',
+        visible: showReportingView || showSitrepView,
+        title: t('প্রতিবেদন ও বিশ্লেষণ (M15)', 'Reporting & Analytics (M15)'),
+        prefixes: ['/reports'],
+        items: [
+          ...(showReportingView
+            ? [
+                { to: '/reports/dashboard', icon: 'bi-bar-chart-line-fill text-success', label: t('বিশ্লেষণ ড্যাশবোর্ড', 'Analytics Dashboard') },
+                { to: '/reports/geographical', icon: 'bi-geo-alt-fill text-primary', label: t('ভৌগোলিক বিশ্লেষণ', 'Geo & Heatmap') },
+                { to: '/reports/time-analytics', icon: 'bi-calendar3-range-fill text-info', label: t('সময়ভিত্তিক ধারা', 'Time & History') },
+                { to: '/reports/builder', icon: 'bi-sliders2 text-dark', label: t('রিপোর্ট বিল্ডার', 'Report Builder') },
+              ]
+            : []),
+          ...(showSitrepView
+            ? [{ to: '/reports/sitreps', icon: 'bi-file-earmark-medical-fill text-danger', label: t('পরিস্থিতি প্রতিবেদন (SitRep)', 'Situation Reports') }]
+            : []),
+          ...(showReportingExport
+            ? [{ to: '/reports/exports', icon: 'bi-file-earmark-arrow-down-fill text-success', label: t('এক্সপোর্ট কেন্দ্র', 'Export Center') }]
+            : []),
+        ],
+      },
+      {
+        id: 'm16',
+        visible: showAuditView,
+        title: t('নিরাপত্তা ও অডিট ট্রেইল (M16)', 'Security & Audit Trail (M16)'),
+        prefixes: ['/audit'],
+        items: [
+          { to: '/audit/dashboard', icon: 'bi-shield-lock-fill text-primary', label: t('অডিট ড্যাশবোর্ড', 'Audit Dashboard') },
+          { to: '/audit/logs', icon: 'bi-journal-check text-info', label: t('অডিট ট্রেইল লগ', 'Audit Trail Logs') },
+          ...(showAuditPii
+            ? [{ to: '/audit/pii-access', icon: 'bi-eye-slash-fill text-warning', label: t('ব্যক্তিগত তথ্য প্রবেশ লগ', 'PII Access Log') }]
+            : []),
+          { to: '/audit/reports', icon: 'bi-file-earmark-bar-graph-fill text-success', label: t('অডিট প্রতিবেদনসমূহ', 'Audit Reports') },
+        ],
+      },
+      {
+        id: 'gis',
+        visible: showGisMap,
+        title: t('জিআইএস ও মানচিত্র সেবা (GIS)', 'GIS & Spatial Mapping'),
+        prefixes: ['/gis'],
+        items: [
+          { to: '/gis/dashboard', icon: 'bi-globe-asia-australia text-primary', label: t('সমন্বিত জিআইএস মানচিত্র', 'Integrated GIS Map') },
+        ],
+      },
+      {
+        id: 'planned',
+        title: t('অন্যান্য মডিউল (Planned)', 'Other Modules (Planned)'),
+        prefixes: [],
+        items: [
+          {
+            disabled: true,
+            icon: 'bi-cpu',
+            label: t('এআই সিদ্ধান্ত সহায়তা', 'AI Decision Support'),
+            badge: 'M17',
+          },
+        ],
+      },
+    ];
+
+    return list.filter((section) => section.visible !== false);
+  }, [
+    t,
+    showNidView,
+    showNidInitiate,
+    showDisasterCreate,
+    showReliefReqCreate,
+    showReliefAllocCreate,
+    showReliefDistribute,
+    showResponseOpCreate,
+    showProjectCreate,
+    showResourceCreate,
+    showWarehouseManage,
+    showDamageCreate,
+    showVolunteerCreate,
+    showWorkflowView,
+    showWorkflowSubmit,
+    showWorkflowDelegations,
+    showWorkflowConfig,
+    showUsersView,
+    showUsersCreate,
+    showRolesView,
+    showRolesManage,
+    showNotifLogs,
+    showNotifSend,
+    showNotifTemplates,
+    showDocView,
+    showDocUpload,
+    showDocCategories,
+    showReportingView,
+    showSitrepView,
+    showReportingExport,
+    showAuditView,
+    showAuditPii,
+    showGisMap,
+  ]);
+
+  const activeSectionIds = useMemo(
+    () =>
+      sections
+        .filter((s) => s.prefixes.some((prefix) => location.pathname.startsWith(prefix)))
+        .map((s) => s.id),
+    [sections, location.pathname]
+  );
+
+  const [expandedGroups, setExpandedGroups] = useState(() => {
+    let initial = { main: true, m01: true };
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          initial = { ...parsed };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    activeSectionIds.forEach((id) => {
+      initial[id] = true;
+    });
+    return initial;
+  });
+
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+  if (location.pathname !== prevPathname) {
+    setPrevPathname(location.pathname);
+    if (activeSectionIds.some((id) => !expandedGroups[id])) {
+      const next = { ...expandedGroups };
+      activeSectionIds.forEach((id) => {
+        next[id] = true;
+      });
+      setExpandedGroups(next);
+    }
+  }
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(expandedGroups));
+    } catch {
+      // ignore storage errors
+    }
+  }, [expandedGroups]);
+
+  const toggleGroup = (id) => {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
+
+  const allExpanded = sections.every((s) => Boolean(expandedGroups[s.id]));
+
+  const toggleAllGroups = () => {
+    const nextValue = !allExpanded;
+    const nextState = {};
+    sections.forEach((s) => {
+      nextState[s.id] = nextValue;
+    });
+    setExpandedGroups(nextState);
+  };
+
   return (
-    <aside className={`idms-sidebar ${isOpen ? 'show' : ''}`}>
-      <div className="py-2 idms-sidebar-nav">
-        <div className="idms-sidebar-section-title">প্রধান মেনু (Main)</div>
-        <NavLink to="/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-speedometer2 me-2"></i>
-          <span>ড্যাশবোর্ড (Dashboard)</span>
-        </NavLink>
-        <NavLink to="/system/health" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-heart-pulse-fill me-2 text-danger"></i>
-          <span>সিস্টেম অবস্থা (Health)</span>
-        </NavLink>
+    <aside
+      className={`idms-sidebar ${isOpen ? 'show' : ''} ${isCollapsed ? 'collapsed' : ''}`}
+      aria-hidden={isCollapsed}
+    >
+      <div className="idms-sidebar-toolbar">
+        <span className="small fw-semibold text-muted">
+          <i className="bi bi-menu-button-wide me-1"></i>
+          {t('মডিউল মেনু', 'Module Menu')}
+        </span>
+        <button
+          type="button"
+          className="btn btn-link btn-sm p-0 text-decoration-none text-secondary"
+          onClick={toggleAllGroups}
+          title={allExpanded ? t('সব সংকুচিত করুন', 'Collapse All') : t('সব বিস্তৃত করুন', 'Expand All')}
+        >
+          <i className={`bi ${allExpanded ? 'bi-arrows-collapse' : 'bi-arrows-expand'} me-1`}></i>
+          <small>{allExpanded ? t('সংকুচিত', 'Collapse') : t('বিস্তৃত', 'Expand')}</small>
+        </button>
+      </div>
 
-        <div className="idms-sidebar-section-title">উপকারভোগী ব্যবস্থাপনা (M01)</div>
-        <NavLink to="/beneficiary/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-pie-chart-fill me-2 text-primary"></i>
-          <span>উপকারভোগী ড্যাশবোর্ড</span>
-        </NavLink>
-        <NavLink to="/beneficiary/households" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-people-fill me-2 text-info"></i>
-          <span>মাস্টার রেজিস্ট্রি (Master List)</span>
-        </NavLink>
-        <NavLink to="/beneficiary/register" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-person-plus-fill me-2 text-success"></i>
-          <span>নতুন পরিবার নিবন্ধন</span>
-        </NavLink>
-        <NavLink to="/beneficiary/duplicates" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-person-exclamation me-2 text-danger"></i>
-          <span>ডুপ্লিকেট পর্যালোচনা</span>
-        </NavLink>
-        <NavLink to="/beneficiary/import-export" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-file-earmark-excel-fill me-2 text-success"></i>
-          <span>ইমপোর্ট ও এক্সপোর্ট</span>
-        </NavLink>
+      <div className="py-1 idms-sidebar-nav">
+        {sections.map((section) => {
+          const isGroupOpen = Boolean(expandedGroups[section.id]);
+          const hasActiveRoute = activeSectionIds.includes(section.id);
 
-        {showNidView && (
-          <>
-            <div className="idms-sidebar-section-title">
-              {t('জাতীয় পরিচয়পত্র যাচাই (M02)', 'NID Verification (M02)')}
+          return (
+            <div key={section.id} className="idms-sidebar-group">
+              <button
+                type="button"
+                className={`idms-sidebar-group-toggle ${hasActiveRoute ? 'has-active' : ''}`}
+                onClick={() => toggleGroup(section.id)}
+                aria-expanded={isGroupOpen}
+              >
+                <span className="text-truncate">{section.title}</span>
+                <i className={`bi ${isGroupOpen ? 'bi-chevron-down' : 'bi-chevron-right'} flex-shrink-0`}></i>
+              </button>
+
+              {isGroupOpen && (
+                <div className="idms-sidebar-group-items">
+                  {section.items.map((item) =>
+                    item.disabled ? (
+                      <div
+                        key={item.label}
+                        className="nav-link text-muted opacity-75 d-flex justify-content-between align-items-center"
+                      >
+                        <span>
+                          <i className={`bi ${item.icon} me-2`}></i>
+                          {item.label}
+                        </span>
+                        {item.badge && (
+                          <span className="badge bg-light text-secondary border">{item.badge}</span>
+                        )}
+                      </div>
+                    ) : (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        end={Boolean(item.end)}
+                        onClick={onNavigate}
+                        className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                      >
+                        <i className={`bi ${item.icon} me-2`}></i>
+                        <span>{item.label}</span>
+                      </NavLink>
+                    )
+                  )}
+                </div>
+              )}
             </div>
-            <NavLink to="/nid/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-person-vcard-fill me-2 text-primary"></i>
-              <span>{t('এনআইডি ড্যাশবোর্ড', 'NID Dashboard')}</span>
-            </NavLink>
-            {showNidInitiate && (
-              <NavLink to="/nid/verify" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-patch-check-fill me-2 text-success"></i>
-                <span>{t('এনআইডি যাচাই করুন', 'Verify NID')}</span>
-              </NavLink>
-            )}
-            <NavLink to="/nid/verifications" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-clock-history me-2 text-info"></i>
-              <span>{t('যাচাই ইতিহাস', 'Verification History')}</span>
-            </NavLink>
-          </>
-        )}
+          );
+        })}
 
-        <div className="idms-sidebar-section-title">
-          {t('দুর্যোগ তথ্য ব্যবস্থাপনা (M03)', 'Disaster Info (M03)')}
-        </div>
-        <NavLink to="/disaster/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-tsunami me-2 text-danger"></i>
-          <span>{t('দুর্যোগ ড্যাশবোর্ড', 'Disaster Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/disaster/events" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-exclamation-diamond me-2 text-warning"></i>
-          <span>{t('দুর্যোগ তালিকা', 'Disaster Registry')}</span>
-        </NavLink>
-        {showDisasterCreate && (
-          <NavLink to="/disaster/events/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-plus-circle-fill me-2 text-danger"></i>
-            <span>{t('নতুন দুর্যোগ নিবন্ধন', 'Register Disaster')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/disaster/map" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-map-fill me-2 text-primary"></i>
-          <span>{t('জিআইএস মানচিত্র', 'GIS Disaster Map')}</span>
-        </NavLink>
-
-        <div className="idms-sidebar-section-title">
-          {t('ত্রাণ বিতরণ ব্যবস্থাপনা (M04)', 'Relief Distribution (M04)')}
-        </div>
-        <NavLink to="/relief/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-box-seam-fill me-2 text-success"></i>
-          <span>{t('ত্রাণ ড্যাশবোর্ড', 'Relief Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/relief/requisitions" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-file-earmark-text me-2 text-primary"></i>
-          <span>{t('ত্রাণ চাহিদাপত্র', 'Requisitions')}</span>
-        </NavLink>
-        {showReliefReqCreate && (
-          <NavLink to="/relief/requisitions/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-plus-circle me-2 text-success"></i>
-            <span>{t('নতুন চাহিদাপত্র', 'New Requisition')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/relief/allocations" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-truck me-2 text-info"></i>
-          <span>{t('ত্রাণ বরাদ্দ আদেশ', 'Allocations')}</span>
-        </NavLink>
-        {showReliefAllocCreate && (
-          <NavLink to="/relief/allocations/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-clipboard-plus me-2 text-primary"></i>
-            <span>{t('নতুন বরাদ্দ আদেশ', 'New Allocation')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/relief/distributions" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-hand-index-thumb-fill me-2 text-warning"></i>
-          <span>{showReliefDistribute ? t('ত্রাণ বিতরণ ও ভাউচার', 'Handover & Vouchers') : t('বিতরণ ভাউচার লেজার', 'Distribution Ledger')}</span>
-        </NavLink>
-
-        <div className="idms-sidebar-section-title">
-          {t('দুর্যোগ সাড়াদান ব্যবস্থাপনা (M05)', 'Disaster Response (M05)')}
-        </div>
-        <NavLink to="/response/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-broadcast-pin me-2 text-danger"></i>
-          <span>{t('সাড়াদান ড্যাশবোর্ড', 'Response Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/response/operations" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-shield-exclamation me-2 text-primary"></i>
-          <span>{t('সাড়াদান অভিযানসমূহ', 'Response Operations')}</span>
-        </NavLink>
-        {showResponseOpCreate && (
-          <NavLink to="/response/operations/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-plus-circle me-2 text-danger"></i>
-            <span>{t('নতুন অভিযান তৈরি', 'New Operation')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/response/map" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-map me-2 text-success"></i>
-          <span>{t('সাড়াদান জিআইএস মানচিত্র', 'Response GIS Map')}</span>
-        </NavLink>
-
-        <div className="idms-sidebar-section-title">
-          {t('প্রকল্প ব্যবস্থাপনা (M06)', 'Project Management (M06)')}
-        </div>
-        <NavLink to="/project/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-kanban-fill me-2 text-primary"></i>
-          <span>{t('প্রকল্প ড্যাশবোর্ড', 'Project Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/project/schemes" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-list-check me-2 text-info"></i>
-          <span>{t('প্রকল্প তালিকা', 'Project Registry')}</span>
-        </NavLink>
-        {showProjectCreate && (
-          <NavLink to="/project/schemes/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-plus-circle me-2 text-primary"></i>
-            <span>{t('নতুন প্রকল্প নিবন্ধন', 'Register Project')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/project/reports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-file-earmark-bar-graph me-2 text-warning"></i>
-          <span>{t('প্রকল্প প্রতিবেদন', 'Project Reports')}</span>
-        </NavLink>
-        <NavLink to="/project/map" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-geo-alt-fill me-2 text-success"></i>
-          <span>{t('প্রকল্প জিআইএস মানচিত্র', 'Project GIS Map')}</span>
-        </NavLink>
-
-        <div className="idms-sidebar-section-title">
-          {t('সম্পদ ব্যবস্থাপনা (M07)', 'Resource Management (M07)')}
-        </div>
-        <NavLink to="/resource/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-truck-front-fill me-2 text-primary"></i>
-          <span>{t('সম্পদ ড্যাশবোর্ড', 'Resource Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/resource/assets" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-boxes me-2 text-info"></i>
-          <span>{t('সম্পদ রেজিস্টার', 'Resource Register')}</span>
-        </NavLink>
-        {showResourceCreate && (
-          <NavLink to="/resource/assets/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-plus-circle me-2 text-primary"></i>
-            <span>{t('নতুন সম্পদ নিবন্ধন', 'Register Resource')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/resource/allocations" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-send-check me-2 text-success"></i>
-          <span>{t('সম্পদ বরাদ্দ ও ব্যবহার', 'Allocations & Returns')}</span>
-        </NavLink>
-        <NavLink to="/resource/maintenance" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-wrench-adjustable-circle me-2 text-warning"></i>
-          <span>{t('রক্ষণাবেক্ষণ ও পরিদর্শন', 'Maintenance & Alerts')}</span>
-        </NavLink>
-        <NavLink to="/resource/human-deployments" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-people-fill me-2 text-secondary"></i>
-          <span>{t('মানবসম্পদ মোতায়েন', 'Human Resources')}</span>
-        </NavLink>
-        <NavLink to="/resource/map" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-geo-alt-fill me-2 text-danger"></i>
-          <span>{t('সম্পদ জিআইএস মানচিত্র', 'Resource GIS Map')}</span>
-        </NavLink>
-
-        <div className="idms-sidebar-section-title">
-          {t('গুদাম ও মজুদ ব্যবস্থাপনা (M08)', 'Warehouse & Inventory (M08)')}
-        </div>
-        <NavLink to="/warehouse/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-building-fill-check me-2 text-primary"></i>
-          <span>{t('গুদাম ড্যাশবোর্ড ও সতর্কতা', 'Warehouse Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/warehouse/facilities" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-houses-fill me-2 text-info"></i>
-          <span>{t('গুদাম ও সংরক্ষণাগার', 'Warehouses')}</span>
-        </NavLink>
-        {showWarehouseManage && (
-          <NavLink to="/warehouse/facilities/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-plus-circle me-2 text-primary"></i>
-            <span>{t('নতুন গুদাম নিবন্ধন', 'Register Warehouse')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/warehouse/items" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-tags-fill me-2 text-secondary"></i>
-          <span>{t('পণ্য ক্যাটালগ (Items)', 'Inventory Items')}</span>
-        </NavLink>
-        <NavLink to="/warehouse/inventory" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-boxes me-2 text-success"></i>
-          <span>{t('মজুদ ও অপরিবর্তনীয় লেজার', 'Stock & Ledger')}</span>
-        </NavLink>
-        <NavLink to="/warehouse/receipts" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-box-arrow-in-down me-2 text-success"></i>
-          <span>{t('ক্রয় ও মালামাল গ্রহণ (GRN)', 'Receiving (GRN)')}</span>
-        </NavLink>
-        <NavLink to="/warehouse/transfers" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-arrow-left-right me-2 text-primary"></i>
-          <span>{t('আন্তঃগুদাম স্থানান্তর', 'Warehouse Transfers')}</span>
-        </NavLink>
-        <NavLink to="/warehouse/relief-issue" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-truck me-2 text-warning"></i>
-          <span>{t('ত্রাণ বরাদ্দ স্টক ইস্যু', 'Relief Stock Issue')}</span>
-        </NavLink>
-        <NavLink to="/warehouse/reports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-file-earmark-spreadsheet-fill me-2 text-danger"></i>
-          <span>{t('গুদাম প্রতিবেদনসমূহ', 'Warehouse Reports')}</span>
-        </NavLink>
-
-        <div className="idms-sidebar-section-title">
-          {t('ক্ষয়ক্ষতি নিরূপণ - ডি-ফর্ম (M09)', 'Damage Assessment (M09)')}
-        </div>
-        <NavLink to="/damage/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-clipboard2-data-fill me-2 text-danger"></i>
-          <span>{t('ক্ষয়ক্ষতি ড্যাশবোর্ড', 'Damage Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/damage/assessments" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-list-ul me-2 text-primary"></i>
-          <span>{t('ডি-ফর্ম তালিকা', 'D-Form Registry')}</span>
-        </NavLink>
-        {showDamageCreate && (
-          <NavLink to="/damage/assessments/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-plus-circle-fill me-2 text-danger"></i>
-            <span>{t('নতুন ডি-ফর্ম নিবন্ধন', 'New D-Form')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/damage/map" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-geo-alt-fill me-2 text-warning"></i>
-          <span>{t('ক্ষয়ক্ষতি জিআইএস ও হিটম্যাপ', 'Damage GIS & Heatmap')}</span>
-        </NavLink>
-        <NavLink to="/damage/reports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-file-earmark-bar-graph-fill me-2 text-success"></i>
-          <span>{t('ক্ষয়ক্ষতি প্রতিবেদন', 'Damage Reports')}</span>
-        </NavLink>
-
-        <div className="idms-sidebar-section-title">
-          {t('স্বেচ্ছাসেবক ব্যবস্থাপনা (M10)', 'Volunteer Management (M10)')}
-        </div>
-        <NavLink to="/volunteer/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-people-fill me-2 text-primary"></i>
-          <span>{t('স্বেচ্ছাসেবক ড্যাশবোর্ড', 'Volunteer Dashboard')}</span>
-        </NavLink>
-        <NavLink to="/volunteer/volunteers" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-person-lines-fill me-2 text-info"></i>
-          <span>{t('স্বেচ্ছাসেবক রোস্টার', 'Volunteer Roster')}</span>
-        </NavLink>
-        {showVolunteerCreate && (
-          <NavLink to="/volunteer/volunteers/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-person-plus-fill me-2 text-success"></i>
-            <span>{t('নতুন স্বেচ্ছাসেবক নিবন্ধন', 'Register Volunteer')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/volunteer/organizations" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-building-check me-2 text-secondary"></i>
-          <span>{t('স্বেচ্ছাসেবক সংগঠন', 'Organizations')}</span>
-        </NavLink>
-        <NavLink to="/volunteer/deployments" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-send-check-fill me-2 text-danger"></i>
-          <span>{t('মোতায়েন ও উপস্থিতি', 'Deployments & Attendance')}</span>
-        </NavLink>
-        <NavLink to="/volunteer/training" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-mortarboard-fill me-2 text-warning"></i>
-          <span>{t('প্রশিক্ষণ ও সনদ', 'Training & Certificates')}</span>
-        </NavLink>
-        <NavLink to="/volunteer/reports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-file-earmark-spreadsheet me-2 text-success"></i>
-          <span>{t('স্বেচ্ছাসেবক প্রতিবেদন', 'Volunteer Reports')}</span>
-        </NavLink>
-
-        {showWorkflowView && (
-          <>
-            <div className="idms-sidebar-section-title">
-              {t('কর্মপ্রবাহ ব্যবস্থাপনা (M11)', 'Workflow Management (M11)')}
-            </div>
-            <NavLink to="/workflow/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-diagram-3-fill me-2 text-primary"></i>
-              <span>{t('কর্মপ্রবাহ ড্যাশবোর্ড', 'Workflow Dashboard')}</span>
-            </NavLink>
-            <NavLink to="/workflow/instances" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-list-check me-2 text-info"></i>
-              <span>{t('অনুমোদন ও কর্মপ্রবাহ সারি', 'Approval Queues')}</span>
-            </NavLink>
-            {showWorkflowSubmit && (
-              <NavLink to="/workflow/submit" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-send-plus-fill me-2 text-success"></i>
-                <span>{t('নতুন অনুমোদন আবেদন', 'Submit Request')}</span>
-              </NavLink>
-            )}
-            {showWorkflowDelegations && (
-              <NavLink to="/workflow/delegations" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-person-check-fill me-2 text-warning"></i>
-                <span>{t('প্রতিনিধিত্ব নিয়মাবলী', 'Delegations')}</span>
-              </NavLink>
-            )}
-            {showWorkflowConfig && (
-              <NavLink to="/workflow/configurations" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-sliders me-2 text-dark"></i>
-                <span>{t('কর্মপ্রবাহ কনফিগারেশন', 'Workflow Configs')}</span>
-              </NavLink>
-            )}
-          </>
-        )}
-
-        {(showUsersView || showRolesView) && (
-          <>
-            <div className="idms-sidebar-section-title">
-              {t('ব্যবহারকারী ও আরবিএসি (M12)', 'User & Access (M12)')}
-            </div>
-            {showUsersView && (
-              <>
-                <NavLink to="/user-management/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-person-gear me-2 text-primary"></i>
-                  <span>{t('ব্যবহারকারী ড্যাশবোর্ড', 'User Dashboard')}</span>
-                </NavLink>
-                <NavLink to="/user-management/users" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-people-fill me-2 text-info"></i>
-                  <span>{t('ব্যবহারকারী তালিকা', 'User Directory')}</span>
-                </NavLink>
-              </>
-            )}
-            {showUsersCreate && (
-              <NavLink to="/user-management/users/new" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-person-plus-fill me-2 text-success"></i>
-                <span>{t('নতুন ব্যবহারকারী', 'Provision User')}</span>
-              </NavLink>
-            )}
-            {showRolesView && (
-              <NavLink to="/user-management/roles" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-shield-lock-fill me-2 text-warning"></i>
-                <span>{showRolesManage ? t('ভূমিকা ও অনুমতি', 'Roles & Permissions') : t('ভূমিকা তালিকা', 'View Roles')}</span>
-              </NavLink>
-            )}
-            {showUsersView && (
-              <NavLink to="/user-management/organizations" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-building-fill me-2 text-secondary"></i>
-                <span>{t('সংগঠন ব্যবস্থাপনা', 'Organizations')}</span>
-              </NavLink>
-            )}
-          </>
-        )}
-
-        <div className="idms-sidebar-section-title">
-          {t('বিজ্ঞপ্তি ও সতর্কতা (M13)', 'Notifications & Alerts (M13)')}
-        </div>
-        <NavLink to="/notifications/inbox" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-inbox-fill me-2 text-primary"></i>
-          <span>{t('আমার ইনবক্স', 'My Inbox')}</span>
-        </NavLink>
-        {showNotifLogs && (
-          <>
-            <NavLink to="/notifications/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-bell-fill me-2 text-warning"></i>
-              <span>{t('বিজ্ঞপ্তি ড্যাশবোর্ড', 'Notification Dashboard')}</span>
-            </NavLink>
-            <NavLink to="/notifications/alerts" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-exclamation-triangle-fill me-2 text-danger"></i>
-              <span>{t('সতর্কতা ও নিয়ম', 'Alerts & Rules')}</span>
-            </NavLink>
-          </>
-        )}
-        {showNotifSend && (
-          <NavLink to="/notifications/send" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-megaphone-fill me-2 text-danger"></i>
-            <span>{t('বিজ্ঞপ্তি প্রেরণ', 'Send Notification')}</span>
-          </NavLink>
-        )}
-        {showNotifTemplates && (
-          <NavLink to="/notifications/templates" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-file-earmark-richtext me-2 text-info"></i>
-            <span>{t('বিজ্ঞপ্তি টেমপ্লেট', 'Templates')}</span>
-          </NavLink>
-        )}
-        {showNotifLogs && (
-          <NavLink to="/notifications/logs" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <i className="bi bi-journal-text me-2 text-secondary"></i>
-            <span>{t('ডেলিভারি লগ', 'Delivery Logs')}</span>
-          </NavLink>
-        )}
-        <NavLink to="/notifications/preferences" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-          <i className="bi bi-sliders me-2 text-success"></i>
-          <span>{t('পছন্দ ও ডিভাইস', 'Preferences & Devices')}</span>
-        </NavLink>
-
-        {(showDocView || showDocUpload) && (
-          <>
-            <div className="idms-sidebar-section-title">
-              {t('নথিপত্র ব্যবস্থাপনা (M14)', 'Document Management (M14)')}
-            </div>
-            {showDocView && (
-              <>
-                <NavLink to="/documents/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-folder2-open me-2 text-primary"></i>
-                  <span>{t('নথি ড্যাশবোর্ড', 'Document Dashboard')}</span>
-                </NavLink>
-                <NavLink to="/documents" end className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-files me-2 text-info"></i>
-                  <span>{t('কেন্দ্রীয় নথিপত্র', 'Document Registry')}</span>
-                </NavLink>
-              </>
-            )}
-            {showDocUpload && (
-              <NavLink to="/documents/upload" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-cloud-upload-fill me-2 text-success"></i>
-                <span>{t('নতুন নথি আপলোড', 'Upload Document')}</span>
-              </NavLink>
-            )}
-            {showDocCategories && (
-              <NavLink to="/documents/categories" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-tags-fill me-2 text-warning"></i>
-                <span>{t('নথি ক্যাটাগরি', 'Document Categories')}</span>
-              </NavLink>
-            )}
-          </>
-        )}
-
-        {(showReportingView || showSitrepView) && (
-          <>
-            <div className="idms-sidebar-section-title">
-              {t('প্রতিবেদন ও বিশ্লেষণ (M15)', 'Reporting & Analytics (M15)')}
-            </div>
-            {showReportingView && (
-              <>
-                <NavLink to="/reports/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-bar-chart-line-fill me-2 text-success"></i>
-                  <span>{t('বিশ্লেষণ ড্যাশবোর্ড', 'Analytics Dashboard')}</span>
-                </NavLink>
-                <NavLink to="/reports/geographical" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-geo-alt-fill me-2 text-primary"></i>
-                  <span>{t('ভৌগোলিক বিশ্লেষণ', 'Geo & Heatmap')}</span>
-                </NavLink>
-                <NavLink to="/reports/time-analytics" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-calendar3-range-fill me-2 text-info"></i>
-                  <span>{t('সময়ভিত্তিক ধারা', 'Time & History')}</span>
-                </NavLink>
-                <NavLink to="/reports/builder" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <i className="bi bi-sliders2 me-2 text-dark"></i>
-                  <span>{t('রিপোর্ট বিল্ডার', 'Report Builder')}</span>
-                </NavLink>
-              </>
-            )}
-            {showSitrepView && (
-              <NavLink to="/reports/sitreps" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-file-earmark-medical-fill me-2 text-danger"></i>
-                <span>{t('পরিস্থিতি প্রতিবেদন (SitRep)', 'Situation Reports')}</span>
-              </NavLink>
-            )}
-            {showReportingExport && (
-              <NavLink to="/reports/exports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-file-earmark-arrow-down-fill me-2 text-success"></i>
-                <span>{t('এক্সপোর্ট কেন্দ্র', 'Export Center')}</span>
-              </NavLink>
-            )}
-          </>
-        )}
-
-        {showAuditView && (
-          <>
-            <div className="idms-sidebar-section-title">
-              {t('নিরাপত্তা ও অডিট ট্রেইল (M16)', 'Security & Audit Trail (M16)')}
-            </div>
-            <NavLink to="/audit/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-shield-lock-fill me-2 text-primary"></i>
-              <span>{t('অডিট ড্যাশবোর্ড', 'Audit Dashboard')}</span>
-            </NavLink>
-            <NavLink to="/audit/logs" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-journal-check me-2 text-info"></i>
-              <span>{t('অডিট ট্রেইল লগ', 'Audit Trail Logs')}</span>
-            </NavLink>
-            {showAuditPii && (
-              <NavLink to="/audit/pii-access" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <i className="bi bi-eye-slash-fill me-2 text-warning"></i>
-                <span>{t('ব্যক্তিগত তথ্য প্রবেশ লগ', 'PII Access Log')}</span>
-              </NavLink>
-            )}
-            <NavLink to="/audit/reports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-file-earmark-bar-graph-fill me-2 text-success"></i>
-              <span>{t('অডিট প্রতিবেদনসমূহ', 'Audit Reports')}</span>
-            </NavLink>
-          </>
-        )}
-
-        {showGisMap && (
-          <>
-            <div className="idms-sidebar-section-title">
-              {t('জিআইএস ও মানচিত্র সেবা (GIS)', 'GIS & Spatial Mapping')}
-            </div>
-            <NavLink to="/gis/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-globe-asia-australia me-2 text-primary"></i>
-              <span>{t('সমন্বিত জিআইএস মানচিত্র', 'Integrated GIS Map')}</span>
-            </NavLink>
-          </>
-        )}
-
-        <div className="idms-sidebar-section-title">অন্যান্য মডিউল (Planned)</div>
-        <div className="nav-link text-muted opacity-75 d-flex justify-content-between align-items-center">
-          <span><i className="bi bi-cpu me-2"></i>এআই সিদ্ধান্ত সহায়তা</span>
-          <span className="badge bg-light text-secondary border">M17</span>
-        </div>
-
-        <div className="mt-4 px-3">
+        <div className="mt-3 px-3 pb-3">
           <div className="card bg-light border-0 p-2 text-center rounded">
-            <small className="text-muted d-block mb-1">বর্তমান ভূমিকা (Role)</small>
+            <small className="text-muted d-block mb-1">{t('বর্তমান ভূমিকা', 'Current Role')}</small>
             <span className="badge bg-secondary text-wrap">{role}</span>
           </div>
         </div>

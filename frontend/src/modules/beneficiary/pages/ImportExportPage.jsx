@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useLanguage } from '../../../contexts/LanguageContext';
 
 export const ImportExportPage = () => {
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const [file, setFile] = useState(null);
   const [csvText, setCsvText] = useState('');
@@ -17,7 +19,12 @@ export const ImportExportPage = () => {
       queryClient.invalidateQueries(['households']);
     },
     onError: (err) => {
-      setImportResult(err.response?.data || { success: false, message: 'ইমপোর্ট ব্যর্থ হয়েছে।' });
+      setImportResult(
+        err.response?.data || {
+          success: false,
+          message: t('ইমপোর্ট ব্যর্থ হয়েছে।', 'Import failed.'),
+        }
+      );
     },
   });
 
@@ -28,7 +35,12 @@ export const ImportExportPage = () => {
       queryClient.invalidateQueries(['households']);
     },
     onError: (err) => {
-      setImportResult(err.response?.data || { success: false, message: 'ইমপোর্ট ব্যর্থ হয়েছে।' });
+      setImportResult(
+        err.response?.data || {
+          success: false,
+          message: t('ইমপোর্ট ব্যর্থ হয়েছে।', 'Import failed.'),
+        }
+      );
     },
   });
 
@@ -55,12 +67,17 @@ export const ImportExportPage = () => {
         <div>
           <h4 className="fw-bold mb-1">
             <i className="bi bi-file-earmark-excel text-success me-2"></i>
-            উপকারভোগী বাল্ক ইমপোর্ট ও এক্সপোর্ট (Bulk Import & Export)
+            {t('উপকারভোগী বাল্ক ইমপোর্ট ও এক্সপোর্ট', 'Beneficiary Bulk Import & Export')}
           </h4>
-          <p className="text-muted small mb-0">একসাথে একাধিক পরিবার নিবন্ধন ও অনুমোদিত তালিকা ডাউনলোড</p>
+          <p className="text-muted small mb-0">
+            {t(
+              'একসাথে একাধিক পরিবার নিবন্ধন ও অনুমোদিত তালিকা ডাউনলোড',
+              'Batch household registration and approved muster roll export'
+            )}
+          </p>
         </div>
         <Link to="/beneficiary/households" className="btn btn-outline-secondary btn-sm">
-          মাস্টার রেজিস্ট্রি
+          {t('মাস্টার রেজিস্ট্রি', 'Master Registry')}
         </Link>
       </div>
 
@@ -71,7 +88,7 @@ export const ImportExportPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-primary">
                 <i className="bi bi-cloud-arrow-up me-2"></i>
-                সিএসভি / এক্সেল ইমপোর্ট
+                {t('সিএসভি / এক্সেল ইমপোর্ট', 'CSV / Excel Import')}
               </h5>
             </div>
             <div className="card-body pt-0">
@@ -82,21 +99,23 @@ export const ImportExportPage = () => {
                   className={`btn ${activeTab === 'upload' ? 'btn-primary' : 'btn-outline-primary'}`}
                   onClick={() => setActiveTab('upload')}
                 >
-                  <i className="bi bi-file-earmark-arrow-up me-1"></i> ফাইল আপলোড
+                  <i className="bi bi-file-earmark-arrow-up me-1"></i> {t('ফাইল আপলোড', 'File Upload')}
                 </button>
                 <button
                   type="button"
                   className={`btn ${activeTab === 'paste' ? 'btn-primary' : 'btn-outline-primary'}`}
                   onClick={() => setActiveTab('paste')}
                 >
-                  <i className="bi bi-textarea-t me-1"></i> সরাসরি সিএসভি টেক্সট পেস্ট
+                  <i className="bi bi-textarea-t me-1"></i> {t('সরাসরি সিএসভি টেক্সট পেস্ট', 'Paste Raw CSV Text')}
                 </button>
               </div>
 
               {activeTab === 'upload' ? (
                 <form onSubmit={handleFileUpload}>
                   <div className="mb-3">
-                    <label className="form-label small fw-bold">CSV ফাইল নির্বাচন করুন (.csv)</label>
+                    <label className="form-label small fw-bold">
+                      {t('CSV ফাইল নির্বাচন করুন (.csv)', 'Select CSV File (.csv)')}
+                    </label>
                     <input
                       type="file"
                       className="form-control"
@@ -104,16 +123,22 @@ export const ImportExportPage = () => {
                       onChange={(e) => setFile(e.target.files[0])}
                       required
                     />
-                    <small className="text-muted">ইউনিকোড (UTF-8) ফরম্যাটের সিএসভি ফাইল সমর্থনযোগ্য।</small>
+                    <small className="text-muted">
+                      {t('ইউনিকোড (UTF-8) ফরম্যাটের সিএসভি ফাইল সমর্থনযোগ্য।', 'Unicode (UTF-8) CSV files are supported.')}
+                    </small>
                   </div>
                   <button type="submit" className="btn btn-success w-100" disabled={!file || isSubmitting}>
-                    {isSubmitting ? 'প্রসেস হচ্ছে...' : 'ফাইল আপলোড ও যাচাই করুন'}
+                    {isSubmitting
+                      ? t('প্রসেস হচ্ছে...', 'Processing...')
+                      : t('ফাইল আপলোড ও যাচাই করুন', 'Upload & Validate File')}
                   </button>
                 </form>
               ) : (
                 <form onSubmit={handleTextUpload}>
                   <div className="mb-3">
-                    <label className="form-label small fw-bold">সিএসভি ডাটা পেস্ট করুন</label>
+                    <label className="form-label small fw-bold">
+                      {t('সিএসভি ডাটা পেস্ট করুন', 'Paste CSV Data')}
+                    </label>
                     <textarea
                       className="form-control font-monospace small"
                       rows="7"
@@ -124,7 +149,9 @@ export const ImportExportPage = () => {
                     ></textarea>
                   </div>
                   <button type="submit" className="btn btn-success w-100" disabled={!csvText.trim() || isSubmitting}>
-                    {isSubmitting ? 'প্রসেস হচ্ছে...' : 'ডাটা ইমপোর্ট সম্পন্ন করুন'}
+                    {isSubmitting
+                      ? t('প্রসেস হচ্ছে...', 'Processing...')
+                      : t('ডাটা ইমপোর্ট সম্পন্ন করুন', 'Complete Data Import')}
                   </button>
                 </form>
               )}
@@ -136,24 +163,26 @@ export const ImportExportPage = () => {
                     <i
                       className={`bi ${importResult.created > 0 ? 'bi-check-circle-fill' : 'bi-x-circle-fill'} me-2`}
                     ></i>
-                    {importResult.message || 'ইমপোর্ট ফলাফল:'}
+                    {importResult.message || t('ইমপোর্ট ফলাফল:', 'Import Result:')}
                   </h6>
                   <p className="mb-1 small">
-                    মোট প্রসেসকৃত: <strong>{importResult.processed || 0}</strong> • সফল নিবন্ধন:{' '}
-                    <strong>{importResult.created || 0}</strong> • ত্রুটি:{' '}
-                    <strong>{importResult.failed || 0}</strong>
+                    {t('মোট প্রসেসকৃত:', 'Total Processed:')} <strong>{importResult.processed || 0}</strong> •{' '}
+                    {t('সফল নিবন্ধন:', 'Created:')} <strong>{importResult.created || 0}</strong> •{' '}
+                    {t('ত্রুটি:', 'Failed:')} <strong>{importResult.failed || 0}</strong>
                   </p>
 
                   {importResult.errors && importResult.errors.length > 0 && (
                     <div className="mt-3">
-                      <small className="fw-bold d-block mb-1 text-danger">ত্রুটিযুক্ত রেকর্ডের বিবরণ:</small>
+                      <small className="fw-bold d-block mb-1 text-danger">
+                        {t('ত্রুটিযুক্ত রেকর্ডের বিবরণ:', 'Error Details:')}
+                      </small>
                       <div className="table-responsive bg-white rounded border">
                         <table className="table table-sm table-bordered mb-0 small">
                           <thead className="table-light">
                             <tr>
-                              <th>লাইন নং</th>
-                              <th>ফিল্ড</th>
-                              <th>কারণের বিবরণ</th>
+                              <th>{t('লাইন নং', 'Row')}</th>
+                              <th>{t('ফিল্ড', 'Field')}</th>
+                              <th>{t('কারণের বিবরণ', 'Reason')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -182,12 +211,15 @@ export const ImportExportPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-success">
                 <i className="bi bi-file-earmark-arrow-down me-2"></i>
-                নমুনা টেমপ্লেট
+                {t('নমুনা টেমপ্লেট', 'Sample Template')}
               </h5>
             </div>
             <div className="card-body pt-0">
               <p className="small text-muted mb-3">
-                সঠিক ফরম্যাটে তথ্য প্রস্তুত করার জন্য নিচের নির্ধারিত সরকারি সিএসভি টেমপ্লেটটি ডাউনলোড করুন:
+                {t(
+                  'সঠিক ফরম্যাটে তথ্য প্রস্তুত করার জন্য নিচের নির্ধারিত সরকারি সিএসভি টেমপ্লেটটি ডাউনলোড করুন:',
+                  'Download the official CSV template below to prepare records in the required format:'
+                )}
               </p>
               <a
                 href={beneficiaryApi.downloadTemplateUrl()}
@@ -196,10 +228,10 @@ export const ImportExportPage = () => {
                 rel="noopener noreferrer"
               >
                 <i className="bi bi-download me-2"></i>
-                সিএসভি টেমপ্লেট ডাউনলোড করুন (.csv)
+                {t('সিএসভি টেমপ্লেট ডাউনলোড করুন (.csv)', 'Download CSV Template (.csv)')}
               </a>
               <div className="bg-light p-2 rounded small text-muted">
-                <strong>কলামের ক্রম:</strong> hoh_name_en, hoh_name_bn, nid, mobile, gender, dob, admin_code, village,
+                <strong>{t('কলামের ক্রম:', 'Column Order:')}</strong> hoh_name_en, hoh_name_bn, nid, mobile, gender, dob, admin_code, village,
                 present_address, income, member_count, has_elderly, has_disabled, is_displaced
               </div>
             </div>
@@ -210,12 +242,15 @@ export const ImportExportPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-dark">
                 <i className="bi bi-file-earmark-spreadsheet me-2"></i>
-                অনুমোদিত মাস্টার রোল এক্সপোর্ট
+                {t('অনুমোদিত মাস্টার রোল এক্সপোর্ট', 'Export Approved Master Roll')}
               </h5>
             </div>
             <div className="card-body pt-0">
               <p className="small text-muted mb-3">
-                ত্রাণ বিতরণের জন্য ফিল্ড অফিসারদের স্বাক্ষর গ্রহণ উপযোগী সরকারি মাস্টার রোল এক্সেল/সিএসভি ফরম্যাটে ডাউনলোড করুন:
+                {t(
+                  'ত্রাণ বিতরণের জন্য ফিল্ড অফিসারদের স্বাক্ষর গ্রহণ উপযোগী সরকারি মাস্টার রোল এক্সেল/সিএসভি ফরম্যাটে ডাউনলোড করুন:',
+                  'Download the official muster roll in CSV/Excel format ready for field officer distribution and signature collection:'
+                )}
               </p>
               <a
                 href={beneficiaryApi.exportUrl()}
@@ -224,7 +259,7 @@ export const ImportExportPage = () => {
                 rel="noopener noreferrer"
               >
                 <i className="bi bi-file-earmark-arrow-down-fill me-2"></i>
-                সম্পূর্ণ মাস্টার রোল এক্সপোর্ট (CSV)
+                {t('সম্পূর্ণ মাস্টার রোল এক্সপোর্ট (CSV)', 'Export Full Master Roll (CSV)')}
               </a>
             </div>
           </div>

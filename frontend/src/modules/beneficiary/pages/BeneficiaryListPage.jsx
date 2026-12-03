@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import BeneficiaryFilterBar from '../components/BeneficiaryFilterBar';
 import VulnerabilityBadge from '../components/VulnerabilityBadge';
 import VerificationStatusBadge from '../components/VerificationStatusBadge';
@@ -11,6 +12,7 @@ import EmptyState from '../../../components/common/EmptyState';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 
 export const BeneficiaryListPage = () => {
+  const { lang, t } = useLanguage();
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState({
     page: 1,
@@ -57,16 +59,19 @@ export const BeneficiaryListPage = () => {
         <div>
           <h4 className="fw-bold text-dark mb-1">
             <i className="bi bi-people me-2 text-primary"></i>
-            উপকারভোগী মাস্টার রেজিস্ট্রি (Beneficiary Master Registry)
+            {t('উপকারভোগী মাস্টার রেজিস্ট্রি', 'Beneficiary Master Registry')}
           </h4>
           <p className="text-muted small mb-0">
-            জাতীয় পরিচয়পত্র যাচাইকৃত নাগরিক ও দুস্থ পরিবারের তালিকা
+            {t(
+              'জাতীয় পরিচয়পত্র যাচাইকৃত নাগরিক ও দুস্থ পরিবারের তালিকা',
+              'NID-verified citizens and vulnerable beneficiary households'
+            )}
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
           <Link to="/beneficiary/register" className="btn btn-primary btn-sm shadow-sm">
             <i className="bi bi-person-plus-fill me-1"></i>
-            নতুন পরিবার নিবন্ধন
+            {t('নতুন পরিবার নিবন্ধন', 'Register Household')}
           </Link>
           <a
             href={beneficiaryApi.exportUrl(filters)}
@@ -75,7 +80,7 @@ export const BeneficiaryListPage = () => {
             className="btn btn-outline-success btn-sm"
           >
             <i className="bi bi-download me-1"></i>
-            মাস্টার রোল এক্সপোর্ট (CSV)
+            {t('মাস্টার রোল এক্সপোর্ট (CSV)', 'Export Master Roll (CSV)')}
           </a>
         </div>
       </div>
@@ -92,21 +97,28 @@ export const BeneficiaryListPage = () => {
         <div className="card-body p-0">
           {isLoading ? (
             <div className="py-5">
-              <Loader message="উপকারভোগী তালিকা লোড হচ্ছে..." />
+              <Loader
+                message={t('উপকারভোগী তালিকা লোড হচ্ছে...', 'Loading beneficiary registry...')}
+                messageEn="Loading beneficiary registry..."
+              />
             </div>
           ) : error ? (
             <div className="p-4 text-center text-danger">
               <i className="bi bi-exclamation-triangle fs-3 d-block mb-2"></i>
-              ডেটা লোড করতে ব্যর্থ হয়েছে: {error.message}
+              {t('ডেটা লোড করতে ব্যর্থ হয়েছে:', 'Failed to load data:')} {error.message}
             </div>
           ) : households.length === 0 ? (
             <EmptyState
-              title="কোনো উপকারভোগী পাওয়া যায়নি"
-              description="আপনার প্রদত্ত ফিল্টার অনুযায়ী কোনো পরিবারের তথ্য মেলেনি অথবা কোনো নিবন্ধন করা হয়নি।"
+              title={t('কোনো উপকারভোগী পাওয়া যায়নি', 'No Beneficiaries Found')}
+              titleEn="No records found"
+              description={t(
+                'আপনার প্রদত্ত ফিল্টার অনুযায়ী কোনো পরিবারের তথ্য মেলেনি অথবা কোনো নিবন্ধন করা হয়নি।',
+                'No households match your selected filters or none have been registered yet.'
+              )}
               action={
                 <Link to="/beneficiary/register" className="btn btn-primary btn-sm">
                   <i className="bi bi-plus-lg me-1"></i>
-                  প্রথম পরিবার নিবন্ধন করুন
+                  {t('প্রথম পরিবার নিবন্ধন করুন', 'Register First Household')}
                 </Link>
               }
             />
@@ -115,15 +127,15 @@ export const BeneficiaryListPage = () => {
               <table className="table table-hover align-middle mb-0">
                 <thead className="table-light small">
                   <tr>
-                    <th>পরিবার কোড (Code)</th>
-                    <th>প্রধানের নাম (Head of Household)</th>
-                    <th>এনআইডি (National ID)</th>
-                    <th>মোবাইল নম্বর</th>
-                    <th>অধিক্ষেত্র (Jurisdiction)</th>
-                    <th className="text-center">সদস্য</th>
-                    <th className="text-center">স্কোর (Score)</th>
-                    <th className="text-center">অবস্থা (Status)</th>
-                    <th className="text-end">অ্যাকশন</th>
+                    <th>{t('পরিবার কোড (Code)', 'Household Code')}</th>
+                    <th>{t('প্রধানের নাম', 'Head of Household')}</th>
+                    <th>{t('এনআইডি (National ID)', 'National ID (NID)')}</th>
+                    <th>{t('মোবাইল নম্বর', 'Mobile Number')}</th>
+                    <th>{t('অধিক্ষেত্র', 'Jurisdiction')}</th>
+                    <th className="text-center">{t('সদস্য', 'Members')}</th>
+                    <th className="text-center">{t('স্কোর', 'Score')}</th>
+                    <th className="text-center">{t('অবস্থা', 'Status')}</th>
+                    <th className="text-end">{t('অ্যাকশন', 'Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -138,8 +150,12 @@ export const BeneficiaryListPage = () => {
 
                       {/* HoH Name */}
                       <td>
-                        <div className="fw-bold text-dark">{hh.hoh_name_bn || hh.hoh_name_en}</div>
-                        <small className="text-muted">{hh.hoh_name_en}</small>
+                        <div className="fw-bold text-dark">
+                          {lang === 'en' ? (hh.hoh_name_en || hh.hoh_name_bn) : (hh.hoh_name_bn || hh.hoh_name_en)}
+                        </div>
+                        <small className="text-muted">
+                          {lang === 'en' ? (hh.hoh_name_bn || '') : (hh.hoh_name_en || '')}
+                        </small>
                       </td>
 
                       {/* Masked NID */}
@@ -154,8 +170,12 @@ export const BeneficiaryListPage = () => {
 
                       {/* Jurisdiction & Village */}
                       <td>
-                        <div>{hh.administrative_unit?.name_bn || hh.administrative_unit?.name_en || 'N/A'}</div>
-                        <small className="text-muted">{hh.village_ward_name || 'ওয়ার্ড ১'}</small>
+                        <div>
+                          {lang === 'en'
+                            ? (hh.administrative_unit?.name_en || hh.administrative_unit?.name_bn || 'N/A')
+                            : (hh.administrative_unit?.name_bn || hh.administrative_unit?.name_en || 'N/A')}
+                        </div>
+                        <small className="text-muted">{hh.village_ward_name || t('ওয়ার্ড ১', 'Ward 1')}</small>
                       </td>
 
                       {/* Member Count */}
@@ -182,14 +202,14 @@ export const BeneficiaryListPage = () => {
                           <Link
                             to={`/beneficiary/households/${hh.id}`}
                             className="btn btn-outline-secondary"
-                            title="বিস্তারিত দেখুন"
+                            title={t('বিস্তারিত দেখুন', 'View Details')}
                           >
                             <i className="bi bi-eye"></i>
                           </Link>
                           <Link
                             to={`/beneficiary/households/${hh.id}/edit`}
                             className="btn btn-outline-secondary"
-                            title="সম্পাদনা করুন"
+                            title={t('সম্পাদনা করুন', 'Edit')}
                           >
                             <i className="bi bi-pencil"></i>
                           </Link>
@@ -201,7 +221,7 @@ export const BeneficiaryListPage = () => {
                           <button
                             type="button"
                             className="btn btn-outline-danger"
-                            title="মুছে ফেলুন"
+                            title={t('মুছে ফেলুন', 'Delete')}
                             onClick={() => setDeleteTarget(hh)}
                           >
                             <i className="bi bi-trash"></i>
@@ -220,16 +240,27 @@ export const BeneficiaryListPage = () => {
         {pagination.total > 0 && (
           <div className="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center py-2">
             <small className="text-muted">
-              মোট <strong>{pagination.total}</strong>টি পরিবারের মধ্যে{' '}
-              <strong>{(pagination.current_page - 1) * pagination.per_page + 1}</strong> থেকে{' '}
-              <strong>{Math.min(pagination.current_page * pagination.per_page, pagination.total)}</strong> দেখানো হচ্ছে
+              {t('মোট', 'Showing')}{' '}
+              {lang === 'en' ? (
+                <>
+                  <strong>{(pagination.current_page - 1) * pagination.per_page + 1}</strong>–
+                  <strong>{Math.min(pagination.current_page * pagination.per_page, pagination.total)}</strong> of{' '}
+                  <strong>{pagination.total}</strong> households
+                </>
+              ) : (
+                <>
+                  <strong>{pagination.total}</strong>টি পরিবারের মধ্যে{' '}
+                  <strong>{(pagination.current_page - 1) * pagination.per_page + 1}</strong> থেকে{' '}
+                  <strong>{Math.min(pagination.current_page * pagination.per_page, pagination.total)}</strong> দেখানো হচ্ছে
+                </>
+              )}
             </small>
 
             <nav aria-label="Page navigation">
               <ul className="pagination pagination-sm mb-0">
                 <li className={`page-item ${pagination.current_page <= 1 ? 'disabled' : ''}`}>
                   <button className="page-link" onClick={() => handlePageChange(pagination.current_page - 1)}>
-                    পূর্ববর্তী
+                    {t('পূর্ববর্তী', 'Previous')}
                   </button>
                 </li>
                 {Array.from({ length: Math.min(5, pagination.last_page) }, (_, i) => {
@@ -244,7 +275,7 @@ export const BeneficiaryListPage = () => {
                 })}
                 <li className={`page-item ${pagination.current_page >= pagination.last_page ? 'disabled' : ''}`}>
                   <button className="page-link" onClick={() => handlePageChange(pagination.current_page + 1)}>
-                    পরবর্তী
+                    {t('পরবর্তী', 'Next')}
                   </button>
                 </li>
               </ul>
@@ -256,10 +287,14 @@ export const BeneficiaryListPage = () => {
       {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
-        title="উপকারভোগী পরিবার মুছে ফেলার নিশ্চিতকরণ"
-        message={`আপনি কি নিশ্চিতভাবে "${deleteTarget?.hoh_name_en} (${deleteTarget?.household_code})" এর রেকর্ড মুছে ফেলতে চান?`}
-        confirmLabel="হ্যাঁ, মুছে ফেলুন"
-        cancelLabel="বাতিল"
+        title={t('উপকারভোগী পরিবার মুছে ফেলার নিশ্চিতকরণ', 'Confirm Household Deletion')}
+        titleEn="Confirm Household Deletion"
+        message={t(
+          `আপনি কি নিশ্চিতভাবে "${deleteTarget?.hoh_name_en} (${deleteTarget?.household_code})" এর রেকর্ড মুছে ফেলতে চান?`,
+          `Are you sure you want to delete the record for "${deleteTarget?.hoh_name_en} (${deleteTarget?.household_code})"?`
+        )}
+        confirmText={t('হ্যাঁ, মুছে ফেলুন', 'Yes, Delete')}
+        cancelText={t('বাতিল', 'Cancel')}
         confirmVariant="danger"
         isLoading={deleteMutation.isLoading}
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}

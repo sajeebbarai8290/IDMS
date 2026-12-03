@@ -2,18 +2,26 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import axiosClient from '../../api/axiosClient';
 import { ENDPOINTS } from '../../api/endpoints';
+import { useLanguage } from '../../contexts/LanguageContext';
 import Loader from '../../components/common/Loader';
 import Button from '../../components/common/Button';
 import AlertBanner from '../../components/common/AlertBanner';
 
 export const HealthPage = () => {
+  const { t } = useLanguage();
+
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['systemHealthDetail'],
     queryFn: () => axiosClient.get(ENDPOINTS.HEALTH),
   });
 
   if (isLoading) {
-    return <Loader message="সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করা হচ্ছে..." messageEn="Checking system health & infrastructure status..." />;
+    return (
+      <Loader
+        message={t('সিস্টেম স্বাস্থ্য পর্যবেক্ষণ করা হচ্ছে...', 'Checking system health & infrastructure status...')}
+        messageEn="Checking system health & infrastructure status..."
+      />
+    );
   }
 
   const checks = data?.checks || {};
@@ -24,10 +32,13 @@ export const HealthPage = () => {
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 pb-2 border-bottom">
         <div>
           <h3 className="fw-bold text-secondary mb-1">
-            সিস্টেম স্বাস্থ্য ও অবকাঠামো মনিটর (System Health)
+            {t('সিস্টেম স্বাস্থ্য ও অবকাঠামো মনিটর', 'System Health & Infrastructure Monitor')}
           </h3>
           <p className="text-muted small mb-0">
-            রিয়েল-টাইম ডাটাবেস, পোস্টজিআইএস, রেডিস এবং কীক্লোক আইএএম অবস্থা
+            {t(
+              'রিয়েল-টাইম ডাটাবেস, পোস্টজিআইএস, রেডিস এবং কীক্লোক আইএএম অবস্থা',
+              'Real-time PostgreSQL, PostGIS, Redis, and Keycloak IAM status'
+            )}
           </p>
         </div>
         <div className="mt-2 mt-md-0">
@@ -38,7 +49,7 @@ export const HealthPage = () => {
             onClick={() => refetch()}
             isLoading={isFetching}
           >
-            পুনরায় যাচাই করুন (Refresh)
+            {t('পুনরায় যাচাই করুন', 'Refresh')}
           </Button>
         </div>
       </div>
@@ -46,8 +57,11 @@ export const HealthPage = () => {
       {isError && (
         <AlertBanner
           variant="danger"
-          title="সার্ভার সংযোগে ত্রুটি"
-          message={error?.message || 'ব্যাকএন্ড এপিআই সার্ভারে সংযোগ স্থাপন করা যায়নি।'}
+          title={t('সার্ভার সংযোগে ত্রুটি', 'Server Connection Error')}
+          message={
+            error?.message ||
+            t('ব্যাকএন্ড এপিআই সার্ভারে সংযোগ স্থাপন করা যায়নি।', 'Unable to connect to the backend API server.')
+          }
         />
       )}
 
@@ -59,13 +73,17 @@ export const HealthPage = () => {
           </div>
           <div>
             <h4 className="fw-bold mb-1">
-              সিস্টেম স্ট্যাটাস: {isHealthy ? 'সকল সেবা সচল (Operational)' : 'আংশিক সচল (Degraded / Standby)'}
+              {t('সিস্টেম স্ট্যাটাস:', 'System Status:')}{' '}
+              {isHealthy
+                ? t('সকল সেবা সচল (Operational)', 'All Services Operational')
+                : t('আংশিক সচল (Degraded / Standby)', 'Degraded / Standby')}
             </h4>
             <div className="small opacity-75">
-              সার্ভিস: {data?.service} | সংস্করণ: {data?.version} | পরিবেশ: {data?.environment} | পিএইচপি: {data?.php_version}
+              {t('সার্ভিস:', 'Service:')} {data?.service} | {t('সংস্করণ:', 'Version:')} {data?.version} |{' '}
+              {t('পরিবেশ:', 'Environment:')} {data?.environment} | {t('পিএইচপি:', 'PHP:')} {data?.php_version}
             </div>
             <div className="small text-muted mt-1">
-              যাচাইয়ের সময়: {data?.timestamp}
+              {t('যাচাইয়ের সময়:', 'Checked at:')} {data?.timestamp}
             </div>
           </div>
         </div>
@@ -87,21 +105,26 @@ export const HealthPage = () => {
             </div>
             <ul className="list-unstyled small text-secondary mb-0">
               <li className="mb-2">
-                <strong>ড্রাইভার: </strong>{checks.database?.connection || 'pgsql'}
+                <strong>{t('ড্রাইভার:', 'Driver:')} </strong>
+                {checks.database?.connection || 'pgsql'}
               </li>
               <li className="mb-2">
-                <strong>লেটেন্সি: </strong>{checks.database?.latency_ms ? `${checks.database.latency_ms} ms` : 'N/A'}
+                <strong>{t('লেটেন্সি:', 'Latency:')} </strong>
+                {checks.database?.latency_ms ? `${checks.database.latency_ms} ms` : 'N/A'}
               </li>
               <li className="mb-2">
-                <strong>PostGIS এক্সটেনশন: </strong>
+                <strong>{t('PostGIS এক্সটেনশন:', 'PostGIS Extension:')} </strong>
                 {checks.database?.postgis_enabled ? (
-                  <span className="badge bg-success ms-1">সক্রিয় (Active)</span>
+                  <span className="badge bg-success ms-1">{t('সক্রিয়', 'Active')}</span>
                 ) : (
-                  <span className="badge bg-info ms-1">কনফিগারড (Ready for Migration)</span>
+                  <span className="badge bg-info ms-1">{t('কনফিগারড (প্রস্তুত)', 'Configured (Ready)')}</span>
                 )}
               </li>
               <li className="text-muted">
-                স্পেশাল কোঅর্ডিনেট সিস্টেম: WGS84 (EPSG:4326) / BTM (EPSG:3106)
+                {t(
+                  'স্পেশাল কোঅর্ডিনেট সিস্টেম: WGS84 (EPSG:4326) / BTM (EPSG:3106)',
+                  'Spatial Coordinate Systems: WGS84 (EPSG:4326) / BTM (EPSG:3106)'
+                )}
               </li>
             </ul>
           </div>
@@ -121,16 +144,19 @@ export const HealthPage = () => {
             </div>
             <ul className="list-unstyled small text-secondary mb-0">
               <li className="mb-2">
-                <strong>ক্যাশ ড্রাইভার: </strong>{checks.cache_redis?.driver || 'redis'}
+                <strong>{t('ক্যাশ ড্রাইভার:', 'Cache Driver:')} </strong>
+                {checks.cache_redis?.driver || 'redis'}
               </li>
               <li className="mb-2">
-                <strong>লেটেন্সি: </strong>{checks.cache_redis?.latency_ms ? `${checks.cache_redis.latency_ms} ms` : 'N/A'}
+                <strong>{t('লেটেন্সি:', 'Latency:')} </strong>
+                {checks.cache_redis?.latency_ms ? `${checks.cache_redis.latency_ms} ms` : 'N/A'}
               </li>
               <li className="mb-2">
-                <strong>সার্ভিস দায়িত্ব: </strong>সেশন, জেডব্লিউকেএস ক্যাশ, ব্যাকগ্রাউন্ড কিউ
+                <strong>{t('সার্ভিস দায়িত্ব:', 'Responsibilities:')} </strong>
+                {t('সেশন, জেডব্লিউকেএস ক্যাশ, ব্যাকগ্রাউন্ড কিউ', 'Sessions, JWKS Cache, Background Queues')}
               </li>
               <li className="text-muted">
-                ক্লায়েন্ট: predis/predis (PHP ৮.৪ সামঞ্জস্যপূর্ণ)
+                {t('ক্লায়েন্ট: predis/predis (PHP ৮.৪ সামঞ্জস্যপূর্ণ)', 'Client: predis/predis (PHP 8.4 compatible)')}
               </li>
             </ul>
           </div>
@@ -150,16 +176,22 @@ export const HealthPage = () => {
             </div>
             <ul className="list-unstyled small text-secondary mb-0">
               <li className="mb-2">
-                <strong>রিয়েলম: </strong>{checks.keycloak_iam?.realm || 'idms-gov-realm'}
+                <strong>{t('রিয়েলম:', 'Realm:')} </strong>
+                {checks.keycloak_iam?.realm || 'idms-gov-realm'}
               </li>
               <li className="mb-2">
-                <strong>টোকেন স্ট্যান্ডার্ড: </strong>RFC 7519 (RS256 JWT)
+                <strong>{t('টোকেন স্ট্যান্ডার্ড:', 'Token Standard:')} </strong>
+                RFC 7519 (RS256 JWT)
               </li>
               <li className="mb-2">
-                <strong>নিরাপত্তা স্তর: </strong>MFA (TOTP + সরকারি SMS গেটওয়ে)
+                <strong>{t('নিরাপত্তা স্তর:', 'Security Level:')} </strong>
+                {t('MFA (TOTP + সরকারি SMS গেটওয়ে)', 'MFA (TOTP + Govt SMS Gateway)')}
               </li>
               <li className="text-muted">
-                সার্ভিস টাইপ: কেন্দ্রীভূত পরিচয় প্রমাণীকরণ (Centralized IdP)
+                {t(
+                  'সার্ভিস টাইপ: কেন্দ্রীভূত পরিচয় প্রমাণীকরণ (Centralized IdP)',
+                  'Service Type: Centralized Identity Provider (IdP)'
+                )}
               </li>
             </ul>
           </div>

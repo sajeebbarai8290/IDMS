@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useLanguage } from '../../../contexts/LanguageContext';
 
 export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
+  const { lang, t } = useLanguage();
   const [adminUnits, setAdminUnits] = useState([]);
   const [loadingUnits, setLoadingUnits] = useState(false);
 
@@ -28,6 +30,13 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
     });
   };
 
+  const getTierPrefix = (tierLevel) => {
+    if (tierLevel === 'DIVISION') return t('━━ বিভাগ: ', '━━ Division: ');
+    if (tierLevel === 'DISTRICT') return t('  ━ জেলা: ', '  ━ District: ');
+    if (tierLevel === 'UPAZILA') return t('    উপজেলা: ', '    Upazila: ');
+    return t('      ইউনিয়ন: ', '      Union: ');
+  };
+
   return (
     <div className="card shadow-sm border-0 mb-4">
       <div className="card-body p-3">
@@ -41,7 +50,10 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               <input
                 type="text"
                 className="form-control"
-                placeholder="নাম, কোড, এনআইডি বা ফোন দিয়ে খুঁজুন..."
+                placeholder={t(
+                  'নাম, কোড, এনআইডি বা ফোন দিয়ে খুঁজুন...',
+                  'Search by name, code, NID or phone...'
+                )}
                 value={filters.search || ''}
                 onChange={(e) => handleChange('search', e.target.value)}
               />
@@ -55,12 +67,12 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               value={filters.verification_status || ''}
               onChange={(e) => handleChange('verification_status', e.target.value)}
             >
-              <option value="">যাচাই অবস্থা (All Status)</option>
-              <option value="DRAFT">খসড়া (Draft)</option>
-              <option value="PENDING_VERIFICATION">অপেক্ষমান (Pending)</option>
-              <option value="FIELD_VERIFIED">মাঠ যাচাইকৃত (Field Verified)</option>
-              <option value="APPROVED">অনুমোদিত (Approved)</option>
-              <option value="REJECTED">বাতিলকৃত (Rejected)</option>
+              <option value="">{t('যাচাই অবস্থা (All)', 'All Statuses')}</option>
+              <option value="DRAFT">{t('খসড়া (Draft)', 'Draft')}</option>
+              <option value="PENDING_VERIFICATION">{t('অপেক্ষমান (Pending)', 'Pending')}</option>
+              <option value="FIELD_VERIFIED">{t('মাঠ যাচাইকৃত', 'Field Verified')}</option>
+              <option value="APPROVED">{t('অনুমোদিত (Approved)', 'Approved')}</option>
+              <option value="REJECTED">{t('বাতিলকৃত (Rejected)', 'Rejected')}</option>
             </select>
           </div>
 
@@ -72,11 +84,11 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               onChange={(e) => handleChange('administrative_unit_id', e.target.value)}
               disabled={loadingUnits}
             >
-              <option value="">সকল এলাকা (All Jurisdictions)</option>
+              <option value="">{t('সকল এলাকা (All Jurisdictions)', 'All Jurisdictions')}</option>
               {adminUnits.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.tier_level === 'DIVISION' ? '━━ বিভাগ: ' : u.tier_level === 'DISTRICT' ? '  ━ জেলা: ' : u.tier_level === 'UPAZILA' ? '    উপজেলা: ' : '      ইউনিয়ন: '}
-                  {u.name_bn || u.name_en} ({u.tier_level})
+                  {getTierPrefix(u.tier_level)}
+                  {lang === 'en' ? (u.name_en || u.name_bn) : (u.name_bn || u.name_en)} ({u.tier_level})
                 </option>
               ))}
             </select>
@@ -89,10 +101,10 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               value={filters.min_vulnerability || ''}
               onChange={(e) => handleChange('min_vulnerability', e.target.value)}
             >
-              <option value="">ঝুঁকি স্তর (Vulnerability)</option>
-              <option value="70">অতি ঝুঁকিপূর্ণ (&ge; ৭০ স্কোর)</option>
-              <option value="40">মাঝারি ঝুঁকিপূর্ণ (&ge; ৪০ স্কোর)</option>
-              <option value="1">যেকোনো স্কোর (&ge; ১)</option>
+              <option value="">{t('ঝুঁকি স্তর (Vulnerability)', 'Vulnerability Level')}</option>
+              <option value="70">{t('অতি ঝুঁকিপূর্ণ (≥ ৭০ স্কোর)', 'High Risk (≥ 70 Score)')}</option>
+              <option value="40">{t('মাঝারি ঝুঁকিপূর্ণ (≥ ৪০ স্কোর)', 'Medium Risk (≥ 40 Score)')}</option>
+              <option value="1">{t('যেকোনো স্কোর (≥ ১)', 'Any Score (≥ 1)')}</option>
             </select>
           </div>
 
@@ -103,10 +115,10 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               value={filters.hoh_gender || ''}
               onChange={(e) => handleChange('hoh_gender', e.target.value)}
             >
-              <option value="">লিঙ্গ (Gender)</option>
-              <option value="FEMALE">নারী (Female)</option>
-              <option value="MALE">পুরুষ (Male)</option>
-              <option value="OTHER">অন্যান্য (Other)</option>
+              <option value="">{t('লিঙ্গ', 'Gender')}</option>
+              <option value="FEMALE">{t('নারী', 'Female')}</option>
+              <option value="MALE">{t('পুরুষ', 'Male')}</option>
+              <option value="OTHER">{t('অন্যান্য', 'Other')}</option>
             </select>
           </div>
 
@@ -116,17 +128,19 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               type="button"
               className="btn btn-outline-secondary btn-sm w-100"
               onClick={onReset}
-              title="ফিল্টার রিসেট করুন"
+              title={t('ফিল্টার রিসেট করুন', 'Reset Filters')}
             >
               <i className="bi bi-arrow-counterclockwise me-1"></i>
-              রিসেট
+              {t('রিসেট', 'Reset')}
             </button>
           </div>
         </div>
 
         {/* Quick Checkbox Chips */}
         <div className="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
-          <small className="text-muted align-self-center me-1">বিশেষ নির্দেশক:</small>
+          <small className="text-muted align-self-center me-1">
+            {t('বিশেষ নির্দেশক:', 'Special Indicators:')}
+          </small>
           <div className="form-check form-check-inline form-switch m-0">
             <input
               className="form-check-input"
@@ -136,7 +150,7 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               onChange={(e) => handleChange('female_headed_only', e.target.checked ? true : undefined)}
             />
             <label className="form-check-label small" htmlFor="chipFemaleHeaded">
-              নারী প্রধান পরিবার
+              {t('নারী প্রধান পরিবার', 'Female-Headed Household')}
             </label>
           </div>
           <div className="form-check form-check-inline form-switch m-0">
@@ -148,7 +162,7 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               onChange={(e) => handleChange('has_disabled_only', e.target.checked ? true : undefined)}
             />
             <label className="form-check-label small" htmlFor="chipDisabled">
-              প্রতিবন্ধী ব্যক্তি রয়েছে
+              {t('প্রতিবন্ধী ব্যক্তি রয়েছে', 'Has Person with Disability')}
             </label>
           </div>
           <div className="form-check form-check-inline form-switch m-0">
@@ -160,7 +174,7 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               onChange={(e) => handleChange('has_elderly_only', e.target.checked ? true : undefined)}
             />
             <label className="form-check-label small" htmlFor="chipElderly">
-              বয়োবৃদ্ধ সদস্য (&ge; ৬০)
+              {t('বয়োবৃদ্ধ সদস্য (≥ ৬০)', 'Elderly Member (≥ 60)')}
             </label>
           </div>
           <div className="form-check form-check-inline form-switch m-0">
@@ -172,7 +186,7 @@ export const BeneficiaryFilterBar = ({ filters, onFilterChange, onReset }) => {
               onChange={(e) => handleChange('is_displaced_only', e.target.checked ? true : undefined)}
             />
             <label className="form-check-label small" htmlFor="chipDisplaced">
-              বাস্তুচ্যুত পরিবার
+              {t('বাস্তুচ্যুত পরিবার', 'Displaced Household')}
             </label>
           </div>
         </div>

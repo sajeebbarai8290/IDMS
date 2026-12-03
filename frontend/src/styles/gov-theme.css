@@ -40,8 +40,10 @@ body {
 }
 
 .idms-brand-logo {
-  height: 40px;
-  width: auto;
+  height: 42px;
+  width: 42px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .idms-brand-title {
@@ -103,6 +105,62 @@ body {
   padding: 1rem 1rem 0.25rem 1rem;
 }
 
+.idms-sidebar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.85rem;
+  border-bottom: 1px solid var(--idms-border);
+  background-color: #f8fafc;
+}
+
+.idms-sidebar-group {
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.idms-sidebar-group-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--idms-text-muted);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.idms-sidebar-group-toggle:hover {
+  background-color: #f1f5f9;
+  color: var(--idms-secondary);
+}
+
+.idms-sidebar-group-toggle.has-active {
+  color: var(--idms-primary);
+  background-color: #f4faf7;
+}
+
+.idms-sidebar-group-items {
+  padding-bottom: 0.35rem;
+}
+
+.idms-sidebar-backdrop {
+  position: fixed;
+  top: var(--header-height);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background-color: rgba(15, 23, 42, 0.35);
+  z-index: 1015;
+}
+
 /* Main Content Area */
 .idms-main-wrapper {
   margin-left: var(--sidebar-width);
@@ -110,6 +168,33 @@ body {
   min-height: calc(100vh - var(--header-height));
   display: flex;
   flex-direction: column;
+  transition: margin-left 0.25s ease-in-out;
+}
+
+@media (min-width: 768px) {
+  .idms-sidebar.collapsed {
+    transform: translateX(-100%);
+  }
+
+  .idms-main-wrapper.sidebar-collapsed {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .idms-sidebar {
+    transform: translateX(-100%);
+  }
+
+  .idms-sidebar.show {
+    transform: translateX(0);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  }
+
+  .idms-main-wrapper {
+    margin-left: 0;
+    padding: 1rem;
+  }
 }
 
 .idms-content-area {

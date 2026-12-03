@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="গণপ্রজাতন্ত্রী বাংলাদেশ সরকার">
+  <defs>
+    <!-- Top text arc: clockwise along upper half -->
+    <path id="topArc" d="M 36,120 A 84,84 0 1,1 204,120" />
+    <!-- Bottom text arc: counter-clockwise along lower half so text reads upright -->
+    <path id="bottomArc" d="M 33,152 A 93,93 0 0,0 207,152" />
+  </defs>
+
+  <!-- Outer green ring -->
+  <circle cx="120" cy="120" r="116" fill="#006a4e" stroke="#004d38" stroke-width="2" />
+  <!-- White ring for text -->
+  <circle cx="120" cy="120" r="106" fill="#ffffff" />
+  <!-- Inner green border -->
+  <circle cx="120" cy="120" r="70" fill="#006a4e" />
+  <!-- Central red disc -->
+  <circle cx="120" cy="120" r="64" fill="#f42a41" />
+
+  <!-- Top Bangla curved text -->
+  <text
+    fill="#006a4e"
+    font-family="'Noto Sans Bengali', 'SolaimanLipi', 'Kalpurush', 'Vrinda', sans-serif"
+    font-size="16.5"
+    font-weight="700"
+    letter-spacing="0.4"
+  >
+    <textPath href="#topArc" startOffset="50%" text-anchor="middle">
+      গণপ্রজাতন্ত্রী বাংলাদেশ
+    </textPath>
+  </text>
+
+  <!-- Bottom Bangla curved text -->
+  <text
+    fill="#006a4e"
+    font-family="'Noto Sans Bengali', 'SolaimanLipi', 'Kalpurush', 'Vrinda', sans-serif"
+    font-size="18"
+    font-weight="700"
+    letter-spacing="0.8"
+  >
+    <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">
+      সরকার
+    </textPath>
+  </text>
+
+  <!-- Four 5-pointed red stars (two left, two right) -->
+  <!-- Left upper star -->
+  <polygon
+    points="31,122 33.4,129 40.8,129 34.8,133.4 37.1,140.4 31,136.1 24.9,140.4 27.2,133.4 21.2,129 28.6,129"
+    fill="#f42a41"
+  />
+  <!-- Left lower star -->
+  <polygon
+    points="44,151 46.2,157.5 53,157.5 47.5,161.5 49.6,168 44,164 38.4,168 40.5,161.5 35,157.5 41.8,157.5"
+    fill="#f42a41"
+  />
+  <!-- Right upper star -->
+  <polygon
+    points="209,122 211.4,129 218.8,129 212.8,133.4 215.1,140.4 209,136.1 202.9,140.4 205.2,133.4 199.2,129 206.6,129"
+    fill="#f42a41"
+  />
+  <!-- Right lower star -->
+  <polygon
+    points="196,151 198.2,157.5 205,157.5 199.5,161.5 201.6,168 196,164 190.4,168 192.5,161.5 187,157.5 193.8,157.5"
+    fill="#f42a41"
+  />
+
+  <!-- Stylized golden-yellow map silhouette of Bangladesh in center -->
+  <path
+    d="M101 73 L109 73 L113 78 L122 80 L129 85 L137 83 L145 88 L153 89 L157 95 L152 103 L144 107 L141 114 L144 122 L149 128 L155 135 L158 145 L156 156 L151 164 L147 162 L145 150 L141 142 L135 136 L130 140 L127 148 L121 153 L115 151 L111 156 L104 156 L99 152 L96 144 L98 136 L94 128 L89 124 L85 117 L88 109 L84 102 L86 94 L93 90 L94 82 Z"
+    fill="#ffd100"
+    stroke="#b8860b"
+    stroke-width="1.2"
+    stroke-linejoin="round"
+  />
+</svg>

@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import GeoLocationPicker from '../components/GeoLocationPicker';
 
 export const BeneficiaryRegistrationPage = () => {
   const navigate = useNavigate();
+  const { lang, t } = useLanguage();
 
   const [step, setStep] = useState(1);
   const [adminUnits, setAdminUnits] = useState([]);
@@ -100,18 +102,27 @@ export const BeneficiaryRegistrationPage = () => {
       if (status === 'VERIFIED') {
         setNidVerifyStatus({
           verified: true,
-          message: `পরিচয়পত্র যাচাইকৃত হয়েছে${mockTag} (Ref: ${ref})`,
+          message: t(
+            `পরিচয়পত্র যাচাইকৃত হয়েছে${mockTag} (Ref: ${ref})`,
+            `National ID verified${mockTag} (Ref: ${ref})`
+          ),
         });
       } else {
         setNidVerifyStatus({
           verified: false,
-          message: `যাচাই অবস্থা: ${status || 'FAILED'}${v?.last_error_message ? ` — ${v.last_error_message}` : ''}`,
+          message: t(
+            `যাচাই অবস্থা: ${status || 'FAILED'}${v?.last_error_message ? ` — ${v.last_error_message}` : ''}`,
+            `Verification status: ${status || 'FAILED'}${v?.last_error_message ? ` — ${v.last_error_message}` : ''}`
+          ),
         });
       }
     } catch (err) {
       setNidVerifyStatus({
         verified: false,
-        message: err?.message || err.response?.data?.message || 'পরিচয়পত্র যাচাই ব্যর্থ হয়েছে।',
+        message:
+          err?.message ||
+          err.response?.data?.message ||
+          t('পরিচয়পত্র যাচাই ব্যর্থ হয়েছে।', 'National ID verification failed.'),
       });
     } finally {
       setNidVerifying(false);
@@ -120,7 +131,7 @@ export const BeneficiaryRegistrationPage = () => {
 
   const handleAddMember = () => {
     if (!memberDraft.full_name_en) {
-      alert('সদস্যের নাম আবশ্যক।');
+      alert(t('সদস্যের নাম আবশ্যক।', 'Member name is required.'));
       return;
     }
     setFormData((prev) => ({
@@ -155,7 +166,9 @@ export const BeneficiaryRegistrationPage = () => {
     },
     onError: (err) => {
       const details = err.response?.data?.error?.details || err.response?.data?.errors;
-      setServerErrors(details || { general: [err.response?.data?.message || 'নিবন্ধন ব্যর্থ হয়েছে।'] });
+      setServerErrors(
+        details || { general: [err.response?.data?.message || t('নিবন্ধন ব্যর্থ হয়েছে।', 'Registration failed.')] }
+      );
     },
   });
 
@@ -163,7 +176,6 @@ export const BeneficiaryRegistrationPage = () => {
     e.preventDefault();
     setServerErrors(null);
 
-    // Prepare payload
     const payload = {
       ...formData,
       monthly_income_bdt: parseFloat(formData.monthly_income_bdt || 0),
@@ -185,13 +197,18 @@ export const BeneficiaryRegistrationPage = () => {
         <div>
           <h4 className="fw-bold text-dark mb-1">
             <i className="bi bi-person-vcard text-primary me-2"></i>
-            নতুন উপকারভোগী পরিবার নিবন্ধন (Household Registration)
+            {t('নতুন উপকারভোগী পরিবার নিবন্ধন', 'Register New Beneficiary Household')}
           </h4>
-          <p className="text-muted small mb-0">জাতীয় দুর্যোগ মাস্টার ডাটাবেজে নতুন নাগরিক অন্তর্ভুক্তিকরণ</p>
+          <p className="text-muted small mb-0">
+            {t(
+              'জাতীয় দুর্যোগ মাস্টার ডাটাবেজে নতুন নাগরিক অন্তর্ভুক্তিকরণ',
+              'Enroll a new citizen household into the national disaster master database'
+            )}
+          </p>
         </div>
         <Link to="/beneficiary/households" className="btn btn-outline-secondary btn-sm">
           <i className="bi bi-arrow-left me-1"></i>
-          তালিকায় ফিরে যান
+          {t('তালিকায় ফিরে যান', 'Back to Registry')}
         </Link>
       </div>
 
@@ -200,11 +217,11 @@ export const BeneficiaryRegistrationPage = () => {
         <div className="card-body p-2">
           <div className="row text-center g-1">
             {[
-              { num: 1, label: '১. এলাকা ও অধিক্ষেত্র' },
-              { num: 2, label: '২. প্রধানের তথ্য ও এনআইডি' },
-              { num: 3, label: '৩. ঝুঁকি ও দুর্বলতা' },
-              { num: 4, label: '৪. সদস্য তালিকা' },
-              { num: 5, label: '৫. অবস্থান ও সম্পন্ন' },
+              { num: 1, label: t('১. এলাকা ও অধিক্ষেত্র', '1. Area & Jurisdiction') },
+              { num: 2, label: t('২. প্রধানের তথ্য ও এনআইডি', '2. Head & NID') },
+              { num: 3, label: t('৩. ঝুঁকি ও দুর্বলতা', '3. Vulnerability') },
+              { num: 4, label: t('৪. সদস্য তালিকা', '4. Family Members') },
+              { num: 5, label: t('৫. অবস্থান ও সম্পন্ন', '5. GPS & Review') },
             ].map((s) => (
               <div key={s.num} className="col">
                 <button
@@ -227,7 +244,7 @@ export const BeneficiaryRegistrationPage = () => {
         <div className="alert alert-danger shadow-sm py-3 mb-4">
           <h6 className="fw-bold mb-2">
             <i className="bi bi-exclamation-triangle-fill me-2"></i>
-            নিবন্ধনে কিছু ভুলত্রুটি পাওয়া গেছে:
+            {t('নিবন্ধনে কিছু ভুলত্রুটি পাওয়া গেছে:', 'Validation errors occurred during registration:')}
           </h6>
           <ul className="mb-0 ps-3">
             {Object.entries(serverErrors).map(([field, messages]) => (
@@ -247,14 +264,15 @@ export const BeneficiaryRegistrationPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-primary">
                 <i className="bi bi-geo-alt me-2"></i>
-                ধাপ ১: ভৌগোলিক অধিক্ষেত্র ও ঠিকানা (Jurisdiction & Address)
+                {t('ধাপ ১: ভৌগোলিক অধিক্ষেত্র ও ঠিকানা', 'Step 1: Jurisdiction & Address')}
               </h5>
             </div>
             <div className="card-body pt-0">
               <div className="row g-3">
                 <div className="col-md-6">
                   <label className="form-label fw-bold">
-                    ইউনিয়ন বা পৌরসভা (Administrative Unit) <span className="text-danger">*</span>
+                    {t('ইউনিয়ন বা পৌরসভা (Administrative Unit)', 'Union or Municipality (Administrative Unit)')}{' '}
+                    <span className="text-danger">*</span>
                   </label>
                   <select
                     className="form-select"
@@ -263,22 +281,26 @@ export const BeneficiaryRegistrationPage = () => {
                     required
                     disabled={loadingUnits}
                   >
-                    <option value="">ইউনিয়ন নির্বাচন করুন...</option>
+                    <option value="">{t('ইউনিয়ন নির্বাচন করুন...', 'Select administrative unit...')}</option>
                     {adminUnits.map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.name_bn || u.name_en} ({u.tier_level} - {u.code})
+                        {lang === 'en' ? (u.name_en || u.name_bn) : (u.name_bn || u.name_en)} ({u.tier_level} - {u.code})
                       </option>
                     ))}
                   </select>
-                  <small className="text-muted">যে অধিক্ষেত্রের অধীনে পরিবারটি নিবন্ধিত হবে।</small>
+                  <small className="text-muted">
+                    {t('যে অধিক্ষেত্রের অধীনে পরিবারটি নিবন্ধিত হবে।', 'Administrative jurisdiction under which the household is registered.')}
+                  </small>
                 </div>
 
                 <div className="col-md-6">
-                  <label className="form-label fw-bold">গ্রাম / পাড়া / ওয়ার্ড নম্বর</label>
+                  <label className="form-label fw-bold">
+                    {t('গ্রাম / পাড়া / ওয়ার্ড নম্বর', 'Village / Area / Ward Number')}
+                  </label>
                   <input
                     type="text"
                     className="form-control"
-                    placeholder="e.g. চালনা বাজার, ৩ নং ওয়ার্ড"
+                    placeholder={t('e.g. চালনা বাজার, ৩ নং ওয়ার্ড', 'e.g. Chalna Bazar, Ward 3')}
                     value={formData.village_ward_name}
                     onChange={(e) => handleFieldChange('village_ward_name', e.target.value)}
                   />
@@ -286,12 +308,12 @@ export const BeneficiaryRegistrationPage = () => {
 
                 <div className="col-12">
                   <label className="form-label fw-bold">
-                    বর্তমান ঠিকানা (Present Address) <span className="text-danger">*</span>
+                    {t('বর্তমান ঠিকানা (Present Address)', 'Present Address')} <span className="text-danger">*</span>
                   </label>
                   <textarea
                     className="form-control"
                     rows="2"
-                    placeholder="হোল্ডিং নম্বর, রাস্তার নাম, পোস্ট অফিস, থানা..."
+                    placeholder={t('হোল্ডিং নম্বর, রাস্তার নাম, পোস্ট অফিস, থানা...', 'Holding no., street, post office, police station...')}
                     value={formData.present_address}
                     onChange={(e) => handleFieldChange('present_address', e.target.value)}
                     required
@@ -299,11 +321,13 @@ export const BeneficiaryRegistrationPage = () => {
                 </div>
 
                 <div className="col-12">
-                  <label className="form-label fw-bold">স্থায়ী ঠিকানা (Permanent Address)</label>
+                  <label className="form-label fw-bold">
+                    {t('স্থায়ী ঠিকানা (Permanent Address)', 'Permanent Address')}
+                  </label>
                   <textarea
                     className="form-control"
                     rows="2"
-                    placeholder="স্থায়ী ঠিকানা (বর্তমান ঠিকানার অনুরূপ হলে ফাঁকা রাখুন)..."
+                    placeholder={t('স্থায়ী ঠিকানা (বর্তমান ঠিকানার অনুরূপ হলে ফাঁকা রাখুন)...', 'Permanent address (leave blank if same as present address)...')}
                     value={formData.permanent_address}
                     onChange={(e) => handleFieldChange('permanent_address', e.target.value)}
                   ></textarea>
@@ -312,7 +336,7 @@ export const BeneficiaryRegistrationPage = () => {
 
               <div className="text-end mt-4">
                 <button type="button" className="btn btn-primary" onClick={() => setStep(2)}>
-                  পরবর্তী ধাপ: প্রধানের তথ্য <i className="bi bi-arrow-right ms-1"></i>
+                  {t('পরবর্তী ধাপ: প্রধানের তথ্য', 'Next: Head of Household')} <i className="bi bi-arrow-right ms-1"></i>
                 </button>
               </div>
             </div>
@@ -325,14 +349,14 @@ export const BeneficiaryRegistrationPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-primary">
                 <i className="bi bi-person-badge me-2"></i>
-                ধাপ ২: পরিবারের প্রধানের বিবরণ ও এনআইডি (Head of Household & NID)
+                {t('ধাপ ২: পরিবারের প্রধানের বিবরণ ও এনআইডি', 'Step 2: Head of Household & NID')}
               </h5>
             </div>
             <div className="card-body pt-0">
               <div className="row g-3">
                 <div className="col-md-6">
                   <label className="form-label fw-bold">
-                    প্রধানের নাম (ইংরেজি) <span className="text-danger">*</span>
+                    {t('প্রধানের নাম (ইংরেজি)', 'Head Name (English)')} <span className="text-danger">*</span>
                   </label>
                   <input
                     type="text"
@@ -346,7 +370,7 @@ export const BeneficiaryRegistrationPage = () => {
 
                 <div className="col-md-6">
                   <label className="form-label fw-bold">
-                    প্রধানের নাম (বাংলা) <span className="text-danger">*</span>
+                    {t('প্রধানের নাম (বাংলা)', 'Head Name (Bangla)')} <span className="text-danger">*</span>
                   </label>
                   <input
                     type="text"
@@ -360,13 +384,13 @@ export const BeneficiaryRegistrationPage = () => {
 
                 <div className="col-md-6">
                   <label className="form-label fw-bold">
-                    জাতীয় পরিচয়পত্র নম্বর (NID Number) <span className="text-danger">*</span>
+                    {t('জাতীয় পরিচয়পত্র নম্বর (NID Number)', 'National ID (NID) Number')} <span className="text-danger">*</span>
                   </label>
                   <div className="input-group">
                     <input
                       type="text"
                       className="form-control font-monospace"
-                      placeholder="১০, ১৩ বা ১৭ ডিজিটের এনআইডি"
+                      placeholder={t('১০, ১৩ বা ১৭ ডিজিটের এনআইডি', '10, 13, or 17-digit NID')}
                       value={formData.hoh_nid}
                       onChange={(e) => handleFieldChange('hoh_nid', e.target.value)}
                       required
@@ -380,12 +404,12 @@ export const BeneficiaryRegistrationPage = () => {
                       {nidVerifying ? (
                         <>
                           <span className="spinner-border spinner-border-sm me-1"></span>
-                          যাচাই হচ্ছে...
+                          {t('যাচাই হচ্ছে...', 'Verifying...')}
                         </>
                       ) : (
                         <>
                           <i className="bi bi-shield-check me-1"></i>
-                          এনআইডি যাচাই
+                          {t('এনআইডি যাচাই', 'Verify NID')}
                         </>
                       )}
                     </button>
@@ -403,7 +427,7 @@ export const BeneficiaryRegistrationPage = () => {
                 </div>
 
                 <div className="col-md-3">
-                  <label className="form-label fw-bold">জন্ম তারিখ (Date of Birth)</label>
+                  <label className="form-label fw-bold">{t('জন্ম তারিখ (Date of Birth)', 'Date of Birth')}</label>
                   <input
                     type="date"
                     className="form-control"
@@ -414,7 +438,7 @@ export const BeneficiaryRegistrationPage = () => {
 
                 <div className="col-md-3">
                   <label className="form-label fw-bold">
-                    লিঙ্গ (Gender) <span className="text-danger">*</span>
+                    {t('লিঙ্গ (Gender)', 'Gender')} <span className="text-danger">*</span>
                   </label>
                   <select
                     className="form-select"
@@ -422,14 +446,14 @@ export const BeneficiaryRegistrationPage = () => {
                     onChange={(e) => handleFieldChange('hoh_gender', e.target.value)}
                     required
                   >
-                    <option value="MALE">পুরুষ (Male)</option>
-                    <option value="FEMALE">নারী (Female)</option>
-                    <option value="OTHER">অন্যান্য (Other)</option>
+                    <option value="MALE">{t('পুরুষ (Male)', 'Male')}</option>
+                    <option value="FEMALE">{t('নারী (Female)', 'Female')}</option>
+                    <option value="OTHER">{t('অন্যান্য (Other)', 'Other')}</option>
                   </select>
                 </div>
 
                 <div className="col-md-4">
-                  <label className="form-label fw-bold">মোবাইল ফোন নম্বর</label>
+                  <label className="form-label fw-bold">{t('মোবাইল ফোন নম্বর', 'Mobile Phone Number')}</label>
                   <input
                     type="text"
                     className="form-control font-monospace"
@@ -440,18 +464,18 @@ export const BeneficiaryRegistrationPage = () => {
                 </div>
 
                 <div className="col-md-4">
-                  <label className="form-label fw-bold">পেশা (Occupation)</label>
+                  <label className="form-label fw-bold">{t('পেশা (Occupation)', 'Occupation')}</label>
                   <input
                     type="text"
                     className="form-control"
-                    placeholder="e.g. দিনমজুর, জেলে, কৃষক"
+                    placeholder={t('e.g. দিনমজুর, জেলে, কৃষক', 'e.g. Day Laborer, Fisherman, Farmer')}
                     value={formData.hoh_occupation}
                     onChange={(e) => handleFieldChange('hoh_occupation', e.target.value)}
                   />
                 </div>
 
                 <div className="col-md-4">
-                  <label className="form-label fw-bold">মাসিক গড় আয় (টাকা)</label>
+                  <label className="form-label fw-bold">{t('মাসিক গড় আয় (টাকা)', 'Avg Monthly Income (BDT)')}</label>
                   <input
                     type="number"
                     className="form-control"
@@ -463,10 +487,10 @@ export const BeneficiaryRegistrationPage = () => {
 
               <div className="d-flex justify-content-between mt-4">
                 <button type="button" className="btn btn-outline-secondary" onClick={() => setStep(1)}>
-                  <i className="bi bi-arrow-left me-1"></i> পূর্ববর্তী
+                  <i className="bi bi-arrow-left me-1"></i> {t('পূর্ববর্তী', 'Previous')}
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => setStep(3)}>
-                  পরবর্তী ধাপ: ঝুঁকি ও দুর্বলতা <i className="bi bi-arrow-right ms-1"></i>
+                  {t('পরবর্তী ধাপ: ঝুঁকি ও দুর্বলতা', 'Next: Vulnerability')} <i className="bi bi-arrow-right ms-1"></i>
                 </button>
               </div>
             </div>
@@ -479,12 +503,15 @@ export const BeneficiaryRegistrationPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-primary">
                 <i className="bi bi-shield-exclamation me-2"></i>
-                ধাপ ৩: ঝুঁকি ও সামাজিক সুরক্ষা নির্দেশক (Vulnerability Profile)
+                {t('ধাপ ৩: ঝুঁকি ও সামাজিক সুরক্ষা নির্দেশক', 'Step 3: Vulnerability & Social Protection Profile')}
               </h5>
             </div>
             <div className="card-body pt-0">
               <p className="text-muted small mb-3">
-                নিচের নির্দেশকগুলোর ভিত্তিতে পরিবারের স্কোর স্বয়ংক্রিয়ভাবে গণনা করা হবে:
+                {t(
+                  'নিচের নির্দেশকগুলোর ভিত্তিতে পরিবারের স্কোর স্বয়ংক্রিয়ভাবে গণনা করা হবে:',
+                  'The household vulnerability score is automatically calculated based on the indicators below:'
+                )}
               </p>
 
               <div className="row g-3">
@@ -499,11 +526,14 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => handleFieldChange('is_female_headed', e.target.checked)}
                       />
                       <label className="form-check-label fw-bold" htmlFor="chkFemaleHeaded">
-                        নারী প্রধান পরিবার (Female-Headed Household)
+                        {t('নারী প্রধান পরিবার (Female-Headed Household)', 'Female-Headed Household')}
                       </label>
                     </div>
                     <small className="text-muted">
-                      পরিবারে কোনো সক্ষম পুরুষ উপার্জনক্ষম ব্যক্তি না থাকলে টিক দিন (+১৫ পয়েন্ট)।
+                      {t(
+                        'পরিবারে কোনো সক্ষম পুরুষ উপার্জনক্ষম ব্যক্তি না থাকলে টিক দিন (+১৫ পয়েন্ট)।',
+                        'Select if there is no able-bodied male earner in the household (+15 points).'
+                      )}
                     </small>
                   </div>
                 </div>
@@ -519,11 +549,14 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => handleFieldChange('is_displaced', e.target.checked)}
                       />
                       <label className="form-check-label fw-bold text-danger" htmlFor="chkDisplaced">
-                        বাস্তুচ্যুত / আশ্রয়কেন্দ্রে অবস্থানরত (Displaced)
+                        {t('বাস্তুচ্যুত / আশ্রয়কেন্দ্রে অবস্থানরত (Displaced)', 'Displaced / Shelter-Seeking')}
                       </label>
                     </div>
                     <small className="text-muted">
-                      ঘূর্ণিঝড় বা বন্যায় বাড়িঘর হারিয়ে সাইক্লোন শেল্টারে আশ্রয় নিলে টিক দিন (+১৫ পয়েন্ট)।
+                      {t(
+                        'ঘূর্ণিঝড় বা বন্যায় বাড়িঘর হারিয়ে সাইক্লোন শেল্টারে আশ্রয় নিলে টিক দিন (+১৫ পয়েন্ট)।',
+                        'Select if displaced due to cyclone/flood or taking shelter (+15 points).'
+                      )}
                     </small>
                   </div>
                 </div>
@@ -539,11 +572,14 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => handleFieldChange('has_disabled', e.target.checked)}
                       />
                       <label className="form-check-label fw-bold" htmlFor="chkDisabled">
-                        প্রতিবন্ধী সদস্য রয়েছে (Person with Disability)
+                        {t('প্রতিবন্ধী সদস্য রয়েছে (Person with Disability)', 'Has Person with Disability')}
                       </label>
                     </div>
                     <small className="text-muted">
-                      পরিবারে শারীরিক, দৃষ্টি, বাক বা বুদ্ধি প্রতিবন্ধী ব্যক্তি থাকলে (+২০ পয়েন্ট)।
+                      {t(
+                        'পরিবারে শারীরিক, দৃষ্টি, বাক বা বুদ্ধি প্রতিবন্ধী ব্যক্তি থাকলে (+২০ পয়েন্ট)।',
+                        'Select if any household member has a physical, visual, speech, or intellectual disability (+20 points).'
+                      )}
                     </small>
                   </div>
                 </div>
@@ -559,11 +595,14 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => handleFieldChange('has_elderly', e.target.checked)}
                       />
                       <label className="form-check-label fw-bold" htmlFor="chkElderly">
-                        বয়োবৃদ্ধ সদস্য রয়েছে (Elderly &ge; ৬০ বছর)
+                        {t('বয়োবৃদ্ধ সদস্য রয়েছে (Elderly ≥ ৬০ বছর)', 'Has Elderly Member (≥ 60 years)')}
                       </label>
                     </div>
                     <small className="text-muted">
-                      ৬০ বছর বা তদূর্ধ্ব প্রবীণ সদস্য থাকলে টিক দিন (+১৫ পয়েন্ট)।
+                      {t(
+                        '৬০ বছর বা তদূর্ধ্ব প্রবীণ সদস্য থাকলে টিক দিন (+১৫ পয়েন্ট)।',
+                        'Select if the household includes an elderly person aged 60+ (+15 points).'
+                      )}
                     </small>
                   </div>
                 </div>
@@ -579,11 +618,14 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => handleFieldChange('has_children_infants', e.target.checked)}
                       />
                       <label className="form-check-label fw-bold" htmlFor="chkChildren">
-                        শিশু বা দুগ্ধপোষ্য শিশু রয়েছে (&le; ৫ বছর)
+                        {t('শিশু বা দুগ্ধপোষ্য শিশু রয়েছে (≤ ৫ বছর)', 'Has Infants / Young Children (≤ 5 years)')}
                       </label>
                     </div>
                     <small className="text-muted">
-                      ৫ বছরের কম বয়সী শিশু থাকলে টিক দিন (+১০ পয়েন্ট)।
+                      {t(
+                        '৫ বছরের কম বয়সী শিশু থাকলে টিক দিন (+১০ পয়েন্ট)।',
+                        'Select if there are children aged 5 or under in the household (+10 points).'
+                      )}
                     </small>
                   </div>
                 </div>
@@ -599,11 +641,14 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => handleFieldChange('has_pregnant_lactating', e.target.checked)}
                       />
                       <label className="form-check-label fw-bold" htmlFor="chkPregnant">
-                        গর্ভবতী বা স্তন্যদানকারী মা রয়েছে
+                        {t('গর্ভবতী বা স্তন্যদানকারী মা রয়েছে', 'Has Pregnant or Lactating Mother')}
                       </label>
                     </div>
                     <small className="text-muted">
-                      গর্ভবতী বা স্তন্যদাত্রী মা পরিবারে অবস্থান করলে (+১৫ পয়েন্ট)।
+                      {t(
+                        'গর্ভবতী বা স্তন্যদাত্রী মা পরিবারে অবস্থান করলে (+১৫ পয়েন্ট)।',
+                        'Select if a pregnant or lactating mother resides in the household (+15 points).'
+                      )}
                     </small>
                   </div>
                 </div>
@@ -611,10 +656,10 @@ export const BeneficiaryRegistrationPage = () => {
 
               <div className="d-flex justify-content-between mt-4">
                 <button type="button" className="btn btn-outline-secondary" onClick={() => setStep(2)}>
-                  <i className="bi bi-arrow-left me-1"></i> পূর্ববর্তী
+                  <i className="bi bi-arrow-left me-1"></i> {t('পূর্ববর্তী', 'Previous')}
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => setStep(4)}>
-                  পরবর্তী ধাপ: সদস্য তালিকা <i className="bi bi-arrow-right ms-1"></i>
+                  {t('পরবর্তী ধাপ: সদস্য তালিকা', 'Next: Family Members')} <i className="bi bi-arrow-right ms-1"></i>
                 </button>
               </div>
             </div>
@@ -627,7 +672,7 @@ export const BeneficiaryRegistrationPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-primary">
                 <i className="bi bi-people me-2"></i>
-                ধাপ ৪: পরিবারের সদস্য তালিকা (Dependent Family Members)
+                {t('ধাপ ৪: পরিবারের সদস্য তালিকা', 'Step 4: Dependent Family Members')}
               </h5>
             </div>
             <div className="card-body pt-0">
@@ -637,13 +682,13 @@ export const BeneficiaryRegistrationPage = () => {
                   <table className="table table-bordered align-middle">
                     <thead className="table-light small">
                       <tr>
-                        <th>নাম (ইংরেজি/বাংলা)</th>
-                        <th>সম্পর্ক</th>
-                        <th>বয়স</th>
-                        <th>লিঙ্গ</th>
-                        <th>প্রতিবন্ধী</th>
-                        <th>স্তন্যদাত্রী</th>
-                        <th className="text-end">অ্যাকশন</th>
+                        <th>{t('নাম (ইংরেজি/বাংলা)', 'Name (English / Bangla)')}</th>
+                        <th>{t('সম্পর্ক', 'Relationship')}</th>
+                        <th>{t('বয়স', 'Age')}</th>
+                        <th>{t('লিঙ্গ', 'Gender')}</th>
+                        <th>{t('প্রতিবন্ধী', 'Disability')}</th>
+                        <th>{t('স্তন্যদাত্রী', 'Lactating')}</th>
+                        <th className="text-end">{t('অ্যাকশন', 'Actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -656,8 +701,20 @@ export const BeneficiaryRegistrationPage = () => {
                           <td>{m.relationship_to_hoh}</td>
                           <td>{m.age || '—'}</td>
                           <td>{m.gender}</td>
-                          <td>{m.has_disability ? <span className="badge bg-warning text-dark">হ্যাঁ</span> : 'না'}</td>
-                          <td>{m.is_pregnant_lactating ? <span className="badge bg-info text-dark">হ্যাঁ</span> : 'না'}</td>
+                          <td>
+                            {m.has_disability ? (
+                              <span className="badge bg-warning text-dark">{t('হ্যাঁ', 'Yes')}</span>
+                            ) : (
+                              t('না', 'No')
+                            )}
+                          </td>
+                          <td>
+                            {m.is_pregnant_lactating ? (
+                              <span className="badge bg-info text-dark">{t('হ্যাঁ', 'Yes')}</span>
+                            ) : (
+                              t('না', 'No')
+                            )}
+                          </td>
                           <td className="text-end">
                             <button
                               type="button"
@@ -674,7 +731,10 @@ export const BeneficiaryRegistrationPage = () => {
                 </div>
               ) : (
                 <div className="alert alert-light border text-center py-3 mb-4 text-muted">
-                  এখনো কোনো নির্ভর সদস্য যোগ করা হয়নি। প্রধান ব্যতীত পরিবারের অন্যান্য সদস্যদের নিচে যোগ করুন।
+                  {t(
+                    'এখনো কোনো নির্ভর সদস্য যোগ করা হয়নি। প্রধান ব্যতীত পরিবারের অন্যান্য সদস্যদের নিচে যোগ করুন।',
+                    'No dependent members added yet. Add household members other than the head below.'
+                  )}
                 </div>
               )}
 
@@ -682,14 +742,14 @@ export const BeneficiaryRegistrationPage = () => {
               <div className="card border p-3 rounded bg-light mb-3">
                 <h6 className="fw-bold mb-3 text-secondary">
                   <i className="bi bi-plus-circle me-1"></i>
-                  সদস্য যোগ করুন (Add Member)
+                  {t('সদস্য যোগ করুন (Add Member)', 'Add Member')}
                 </h6>
                 <div className="row g-2">
                   <div className="col-md-4">
                     <input
                       type="text"
                       className="form-control form-control-sm"
-                      placeholder="নাম (ইংরেজি)"
+                      placeholder={t('নাম (ইংরেজি)', 'Name (English)')}
                       value={memberDraft.full_name_en}
                       onChange={(e) => setMemberDraft({ ...memberDraft, full_name_en: e.target.value })}
                     />
@@ -698,7 +758,7 @@ export const BeneficiaryRegistrationPage = () => {
                     <input
                       type="text"
                       className="form-control form-control-sm"
-                      placeholder="নাম (বাংলা)"
+                      placeholder={t('নাম (বাংলা)', 'Name (Bangla)')}
                       value={memberDraft.full_name_bn}
                       onChange={(e) => setMemberDraft({ ...memberDraft, full_name_bn: e.target.value })}
                     />
@@ -709,18 +769,18 @@ export const BeneficiaryRegistrationPage = () => {
                       value={memberDraft.relationship_to_hoh}
                       onChange={(e) => setMemberDraft({ ...memberDraft, relationship_to_hoh: e.target.value })}
                     >
-                      <option value="SPOUSE">স্ত্রী/স্বামী (Spouse)</option>
-                      <option value="CHILD">সন্তান (Child)</option>
-                      <option value="PARENT">পিতামাতা (Parent)</option>
-                      <option value="SIBLING">ভাই/বোন (Sibling)</option>
-                      <option value="OTHER">অন্যান্য (Other)</option>
+                      <option value="SPOUSE">{t('স্ত্রী/স্বামী (Spouse)', 'Spouse')}</option>
+                      <option value="CHILD">{t('সন্তান (Child)', 'Child')}</option>
+                      <option value="PARENT">{t('পিতামাতা (Parent)', 'Parent')}</option>
+                      <option value="SIBLING">{t('ভাই/বোন (Sibling)', 'Sibling')}</option>
+                      <option value="OTHER">{t('অন্যান্য (Other)', 'Other')}</option>
                     </select>
                   </div>
                   <div className="col-md-1">
                     <input
                       type="number"
                       className="form-control form-control-sm"
-                      placeholder="বয়স"
+                      placeholder={t('বয়স', 'Age')}
                       value={memberDraft.age}
                       onChange={(e) => setMemberDraft({ ...memberDraft, age: e.target.value })}
                     />
@@ -731,9 +791,9 @@ export const BeneficiaryRegistrationPage = () => {
                       value={memberDraft.gender}
                       onChange={(e) => setMemberDraft({ ...memberDraft, gender: e.target.value })}
                     >
-                      <option value="FEMALE">নারী</option>
-                      <option value="MALE">পুরুষ</option>
-                      <option value="OTHER">অন্যান্য</option>
+                      <option value="FEMALE">{t('নারী', 'Female')}</option>
+                      <option value="MALE">{t('পুরুষ', 'Male')}</option>
+                      <option value="OTHER">{t('অন্যান্য', 'Other')}</option>
                     </select>
                   </div>
 
@@ -747,7 +807,7 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => setMemberDraft({ ...memberDraft, has_disability: e.target.checked })}
                       />
                       <label className="form-check-label small" htmlFor="chkMemDisability">
-                        প্রতিবন্ধী সদস্য
+                        {t('প্রতিবন্ধী সদস্য', 'Disability')}
                       </label>
                     </div>
                     <div className="form-check form-check-inline">
@@ -759,14 +819,14 @@ export const BeneficiaryRegistrationPage = () => {
                         onChange={(e) => setMemberDraft({ ...memberDraft, is_pregnant_lactating: e.target.checked })}
                       />
                       <label className="form-check-label small" htmlFor="chkMemPregnant">
-                        স্তন্যদাত্রী মা
+                        {t('স্তন্যদাত্রী মা', 'Lactating Mother')}
                       </label>
                     </div>
                   </div>
 
                   <div className="col-md-8 text-end mt-2">
                     <button type="button" className="btn btn-outline-primary btn-sm" onClick={handleAddMember}>
-                      <i className="bi bi-plus-lg me-1"></i> সদস্য তালিকায় যোগ করুন
+                      <i className="bi bi-plus-lg me-1"></i> {t('সদস্য তালিকায় যোগ করুন', 'Add to Roster')}
                     </button>
                   </div>
                 </div>
@@ -774,10 +834,10 @@ export const BeneficiaryRegistrationPage = () => {
 
               <div className="d-flex justify-content-between mt-4">
                 <button type="button" className="btn btn-outline-secondary" onClick={() => setStep(3)}>
-                  <i className="bi bi-arrow-left me-1"></i> পূর্ববর্তী
+                  <i className="bi bi-arrow-left me-1"></i> {t('পূর্ববর্তী', 'Previous')}
                 </button>
                 <button type="button" className="btn btn-primary" onClick={() => setStep(5)}>
-                  পরবর্তী ধাপ: জিপিএস ও রিভিউ <i className="bi bi-arrow-right ms-1"></i>
+                  {t('পরবর্তী ধাপ: জিপিএস ও রিভিউ', 'Next: GPS & Review')} <i className="bi bi-arrow-right ms-1"></i>
                 </button>
               </div>
             </div>
@@ -790,7 +850,7 @@ export const BeneficiaryRegistrationPage = () => {
             <div className="card-header bg-white py-3 border-0">
               <h5 className="fw-bold mb-0 text-primary">
                 <i className="bi bi-check2-circle me-2"></i>
-                ধাপ ৫: ভৌগোলিক অবস্থান ও চূড়ান্ত নিশ্চিতকরণ (GPS & Final Review)
+                {t('ধাপ ৫: ভৌগোলিক অবস্থান ও চূড়ান্ত নিশ্চিতকরণ', 'Step 5: GPS Location & Final Review')}
               </h5>
             </div>
             <div className="card-body pt-0">
@@ -805,39 +865,39 @@ export const BeneficiaryRegistrationPage = () => {
               <div className="card border-0 bg-light p-3 mb-4 rounded">
                 <h6 className="fw-bold text-dark border-bottom pb-2 mb-3">
                   <i className="bi bi-card-checklist me-1"></i>
-                  নিবন্ধনের সারসংক্ষেপ (Review Summary)
+                  {t('নিবন্ধনের সারসংক্ষেপ (Review Summary)', 'Registration Review Summary')}
                 </h6>
                 <div className="row g-2 small">
                   <div className="col-sm-6">
-                    <span className="text-muted">প্রধানের নাম:</span>{' '}
+                    <span className="text-muted">{t('প্রধানের নাম:', 'Head Name:')}</span>{' '}
                     <strong>{formData.hoh_name_en} ({formData.hoh_name_bn})</strong>
                   </div>
                   <div className="col-sm-6">
-                    <span className="text-muted">জাতীয় পরিচয়পত্র:</span>{' '}
+                    <span className="text-muted">{t('জাতীয় পরিচয়পত্র:', 'National ID:')}</span>{' '}
                     <code className="text-dark fs-6">{formData.hoh_nid}</code>
                   </div>
                   <div className="col-sm-6">
-                    <span className="text-muted">লিঙ্গ ও ফোন:</span>{' '}
-                    <strong>{formData.hoh_gender} | {formData.hoh_mobile || 'নাই'}</strong>
+                    <span className="text-muted">{t('লিঙ্গ ও ফোন:', 'Gender & Phone:')}</span>{' '}
+                    <strong>{formData.hoh_gender} | {formData.hoh_mobile || t('নাই', 'N/A')}</strong>
                   </div>
                   <div className="col-sm-6">
-                    <span className="text-muted">ঠিকানা:</span>{' '}
+                    <span className="text-muted">{t('ঠিকানা:', 'Address:')}</span>{' '}
                     <span>{formData.present_address}</span>
                   </div>
                   <div className="col-sm-6">
-                    <span className="text-muted">পরিবারের মোট সদস্য:</span>{' '}
-                    <strong>{formData.members.length + 1} জন</strong>
+                    <span className="text-muted">{t('পরিবারের মোট সদস্য:', 'Total Members:')}</span>{' '}
+                    <strong>{formData.members.length + 1} {t('জন', '')}</strong>
                   </div>
                   <div className="col-sm-6">
-                    <span className="text-muted">মাসিক আয়:</span>{' '}
-                    <strong>{formData.monthly_income_bdt} টাকা</strong>
+                    <span className="text-muted">{t('মাসিক আয়:', 'Monthly Income:')}</span>{' '}
+                    <strong>{formData.monthly_income_bdt} {t('টাকা', 'BDT')}</strong>
                   </div>
                 </div>
               </div>
 
               <div className="d-flex justify-content-between mt-4">
                 <button type="button" className="btn btn-outline-secondary" onClick={() => setStep(4)}>
-                  <i className="bi bi-arrow-left me-1"></i> পূর্ববর্তী ধাপ
+                  <i className="bi bi-arrow-left me-1"></i> {t('পূর্ববর্তী ধাপ', 'Previous Step')}
                 </button>
                 <button
                   type="submit"
@@ -847,12 +907,12 @@ export const BeneficiaryRegistrationPage = () => {
                   {submitMutation.isLoading ? (
                     <>
                       <span className="spinner-border spinner-border-sm me-2"></span>
-                      সংরক্ষণ ও ঝুঁকি স্কোরিং হচ্ছে...
+                      {t('সংরক্ষণ ও ঝুঁকি স্কোরিং হচ্ছে...', 'Saving & Scoring Vulnerability...')}
                     </>
                   ) : (
                     <>
                       <i className="bi bi-check-circle-fill me-2"></i>
-                      নিবন্ধন নিশ্চিত করুন (Submit Registration)
+                      {t('নিবন্ধন নিশ্চিত করুন (Submit Registration)', 'Submit Registration')}
                     </>
                   )}
                 </button>

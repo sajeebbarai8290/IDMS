@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
+import { useLanguage } from '../../../contexts/LanguageContext';
 
 export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) => {
+  const { t } = useLanguage();
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState(null);
 
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
-      setGpsError('আপনার ব্রাউজারে জিপিএস সুবিধা সমর্থিত নয়।');
+      setGpsError(t('আপনার ব্রাউজারে জিপিএস সুবিধা সমর্থিত নয়।', 'Geolocation is not supported by your browser.'));
       return;
     }
 
@@ -23,7 +25,7 @@ export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) =
       },
       (err) => {
         setGpsLoading(false);
-        setGpsError('অবস্থান শনাক্ত করা যায়নি: ' + err.message);
+        setGpsError(t('অবস্থান শনাক্ত করা যায়নি: ', 'Unable to determine location: ') + err.message);
       },
       { timeout: 10000, enableHighAccuracy: true }
     );
@@ -34,7 +36,7 @@ export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) =
       <div className="d-flex justify-content-between align-items-center mb-2">
         <label className="form-label fw-bold mb-0">
           <i className="bi bi-geo-alt-fill text-danger me-1"></i>
-          বসতবাড়ির ভৌগোলিক স্থানাঙ্ক (GPS Coordinates)
+          {t('বসতবাড়ির ভৌগোলিক স্থানাঙ্ক (GPS Coordinates)', 'Household GPS Coordinates')}
         </label>
         <button
           type="button"
@@ -45,12 +47,12 @@ export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) =
           {gpsLoading ? (
             <>
               <span className="spinner-border spinner-border-sm me-1"></span>
-              সংগ্রহ হচ্ছে...
+              {t('সংগ্রহ হচ্ছে...', 'Capturing...')}
             </>
           ) : (
             <>
               <i className="bi bi-crosshair me-1"></i>
-              বর্তমান অবস্থান নিন (Capture GPS)
+              {t('বর্তমান অবস্থান নিন', 'Capture Current GPS')}
             </>
           )}
         </button>
@@ -61,7 +63,7 @@ export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) =
       <div className="row g-2">
         <div className="col-md-6">
           <div className="input-group input-group-sm">
-            <span className="input-group-text bg-white">অক্ষাংশ (Lat)</span>
+            <span className="input-group-text bg-white">{t('অক্ষাংশ (Lat)', 'Latitude')}</span>
             <input
               type="number"
               step="0.000001"
@@ -75,7 +77,7 @@ export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) =
         </div>
         <div className="col-md-6">
           <div className="input-group input-group-sm">
-            <span className="input-group-text bg-white">দ্রাঘিমাংশ (Lng)</span>
+            <span className="input-group-text bg-white">{t('দ্রাঘিমাংশ (Lng)', 'Longitude')}</span>
             <input
               type="number"
               step="0.000001"
@@ -93,7 +95,7 @@ export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) =
         <div className="mt-2 text-muted small d-flex justify-content-between align-items-center">
           <span>
             <i className="bi bi-pin-map text-success me-1"></i>
-            স্থানাঙ্ক সেট করা হয়েছে: {latitude}, {longitude}
+            {t('স্থানাঙ্ক সেট করা হয়েছে:', 'Coordinates set:')} {latitude}, {longitude}
           </span>
           <a
             href={`https://www.google.com/maps?q=${latitude},${longitude}`}
@@ -102,7 +104,7 @@ export const GeoLocationPicker = ({ latitude, longitude, onChange, disabled }) =
             className="text-primary text-decoration-none"
           >
             <i className="bi bi-box-arrow-up-right me-1"></i>
-            ম্যাপে দেখুন (View on Map)
+            {t('ম্যাপে দেখুন', 'View on Map')}
           </a>
         </div>
       )}

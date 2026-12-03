@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useLanguage } from '../../../contexts/LanguageContext';
 import GeoLocationPicker from '../components/GeoLocationPicker';
 import Loader from '../../../components/common/Loader';
 
@@ -9,6 +10,7 @@ export const BeneficiaryEditPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { t } = useLanguage();
 
   const [formData, setFormData] = useState({
     hoh_name_en: '',
@@ -87,13 +89,18 @@ export const BeneficiaryEditPage = () => {
   };
 
   if (isLoading) {
-    return <Loader message="তথ্য লোড হচ্ছে..." />;
+    return (
+      <Loader
+        message={t('তথ্য লোড হচ্ছে...', 'Loading household record...')}
+        messageEn="Loading household record..."
+      />
+    );
   }
 
   if (error || !data) {
     return (
       <div className="container py-4 text-center text-danger">
-        পরিবারের তথ্য লোড করা যায়নি।
+        {t('পরিবারের তথ্য লোড করা যায়নি।', 'Unable to load household record.')}
       </div>
     );
   }
@@ -104,12 +111,14 @@ export const BeneficiaryEditPage = () => {
         <div>
           <h4 className="fw-bold mb-1">
             <i className="bi bi-pencil-square text-primary me-2"></i>
-            উপকারভোগীর তথ্য সম্পাদন (Edit Household)
+            {t('উপকারভোগীর তথ্য সম্পাদন (Edit Household)', 'Edit Beneficiary Household')}
           </h4>
-          <p className="text-muted small mb-0 font-monospace">পরিবার কোড: {data.household_code}</p>
+          <p className="text-muted small mb-0 font-monospace">
+            {t('পরিবার কোড:', 'Household Code:')} {data.household_code}
+          </p>
         </div>
         <Link to={`/beneficiary/households/${id}`} className="btn btn-outline-secondary btn-sm">
-          বাতিল
+          {t('বাতিল', 'Cancel')}
         </Link>
       </div>
 
@@ -117,7 +126,7 @@ export const BeneficiaryEditPage = () => {
         <form onSubmit={handleSubmit} className="card-body p-4">
           <div className="row g-3">
             <div className="col-md-6">
-              <label className="form-label fw-bold">প্রধানের নাম (ইংরেজি) *</label>
+              <label className="form-label fw-bold">{t('প্রধানের নাম (ইংরেজি) *', 'Head Name (English) *')}</label>
               <input
                 type="text"
                 className="form-control"
@@ -127,7 +136,7 @@ export const BeneficiaryEditPage = () => {
               />
             </div>
             <div className="col-md-6">
-              <label className="form-label fw-bold">প্রধানের নাম (বাংলা) *</label>
+              <label className="form-label fw-bold">{t('প্রধানের নাম (বাংলা) *', 'Head Name (Bangla) *')}</label>
               <input
                 type="text"
                 className="form-control"
@@ -138,19 +147,19 @@ export const BeneficiaryEditPage = () => {
             </div>
 
             <div className="col-md-4">
-              <label className="form-label fw-bold">লিঙ্গ</label>
+              <label className="form-label fw-bold">{t('লিঙ্গ', 'Gender')}</label>
               <select
                 className="form-select"
                 value={formData.hoh_gender}
                 onChange={(e) => setFormData({ ...formData, hoh_gender: e.target.value })}
               >
-                <option value="MALE">পুরুষ</option>
-                <option value="FEMALE">নারী</option>
-                <option value="OTHER">অন্যান্য</option>
+                <option value="MALE">{t('পুরুষ', 'Male')}</option>
+                <option value="FEMALE">{t('নারী', 'Female')}</option>
+                <option value="OTHER">{t('অন্যান্য', 'Other')}</option>
               </select>
             </div>
             <div className="col-md-4">
-              <label className="form-label fw-bold">জন্ম তারিখ</label>
+              <label className="form-label fw-bold">{t('জন্ম তারিখ', 'Date of Birth')}</label>
               <input
                 type="date"
                 className="form-control"
@@ -159,7 +168,7 @@ export const BeneficiaryEditPage = () => {
               />
             </div>
             <div className="col-md-4">
-              <label className="form-label fw-bold">নতুন মোবাইল নম্বর</label>
+              <label className="form-label fw-bold">{t('নতুন মোবাইল নম্বর', 'New Mobile Number')}</label>
               <input
                 type="text"
                 className="form-control font-monospace"
@@ -170,7 +179,7 @@ export const BeneficiaryEditPage = () => {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label fw-bold">পেশা</label>
+              <label className="form-label fw-bold">{t('পেশা', 'Occupation')}</label>
               <input
                 type="text"
                 className="form-control"
@@ -179,7 +188,7 @@ export const BeneficiaryEditPage = () => {
               />
             </div>
             <div className="col-md-6">
-              <label className="form-label fw-bold">মাসিক গড় আয় (টাকা)</label>
+              <label className="form-label fw-bold">{t('মাসিক গড় আয় (টাকা)', 'Avg Monthly Income (BDT)')}</label>
               <input
                 type="number"
                 className="form-control"
@@ -189,7 +198,7 @@ export const BeneficiaryEditPage = () => {
             </div>
 
             <div className="col-12">
-              <label className="form-label fw-bold">বর্তমান ঠিকানা *</label>
+              <label className="form-label fw-bold">{t('বর্তমান ঠিকানা *', 'Present Address *')}</label>
               <textarea
                 className="form-control"
                 rows="2"
@@ -200,7 +209,7 @@ export const BeneficiaryEditPage = () => {
             </div>
 
             <div className="col-md-6">
-              <label className="form-label fw-bold">গ্রাম / পাড়া / ওয়ার্ড</label>
+              <label className="form-label fw-bold">{t('গ্রাম / পাড়া / ওয়ার্ড', 'Village / Area / Ward')}</label>
               <input
                 type="text"
                 className="form-control"
@@ -210,7 +219,9 @@ export const BeneficiaryEditPage = () => {
             </div>
 
             <div className="col-12 mt-4">
-              <h6 className="fw-bold border-bottom pb-2">সুরক্ষা ও ঝুঁকি নির্দেশকসমূহ</h6>
+              <h6 className="fw-bold border-bottom pb-2">
+                {t('সুরক্ষা ও ঝুঁকি নির্দেশকসমূহ', 'Vulnerability & Risk Indicators')}
+              </h6>
               <div className="row g-2 mt-1">
                 <div className="col-md-4">
                   <div className="form-check form-switch">
@@ -222,7 +233,7 @@ export const BeneficiaryEditPage = () => {
                       onChange={(e) => setFormData({ ...formData, is_female_headed: e.target.checked })}
                     />
                     <label className="form-check-label small" htmlFor="edFemale">
-                      নারী প্রধান পরিবার
+                      {t('নারী প্রধান পরিবার', 'Female-Headed Household')}
                     </label>
                   </div>
                 </div>
@@ -236,7 +247,7 @@ export const BeneficiaryEditPage = () => {
                       onChange={(e) => setFormData({ ...formData, has_disabled: e.target.checked })}
                     />
                     <label className="form-check-label small" htmlFor="edDisab">
-                      প্রতিবন্ধী সদস্য রয়েছে
+                      {t('প্রতিবন্ধী সদস্য রয়েছে', 'Has Person with Disability')}
                     </label>
                   </div>
                 </div>
@@ -250,7 +261,7 @@ export const BeneficiaryEditPage = () => {
                       onChange={(e) => setFormData({ ...formData, has_elderly: e.target.checked })}
                     />
                     <label className="form-check-label small" htmlFor="edElderly">
-                      প্রবীণ সদস্য রয়েছে (&ge; ৬০)
+                      {t('প্রবীণ সদস্য রয়েছে (≥ ৬০)', 'Has Elderly Member (≥ 60)')}
                     </label>
                   </div>
                 </div>
@@ -264,7 +275,7 @@ export const BeneficiaryEditPage = () => {
                       onChange={(e) => setFormData({ ...formData, is_displaced: e.target.checked })}
                     />
                     <label className="form-check-label small" htmlFor="edDispl">
-                      বাস্তুচ্যুত পরিবার
+                      {t('বাস্তুচ্যুত পরিবার', 'Displaced Household')}
                     </label>
                   </div>
                 </div>
@@ -282,10 +293,12 @@ export const BeneficiaryEditPage = () => {
 
           <div className="d-flex justify-content-end gap-2 mt-4">
             <Link to={`/beneficiary/households/${id}`} className="btn btn-secondary">
-              বাতিল
+              {t('বাতিল', 'Cancel')}
             </Link>
             <button type="submit" className="btn btn-primary" disabled={updateMutation.isLoading}>
-              {updateMutation.isLoading ? 'সংরক্ষণ হচ্ছে...' : 'হালনাগাদ নিশ্চিত করুন'}
+              {updateMutation.isLoading
+                ? t('সংরক্ষণ হচ্ছে...', 'Saving...')
+                : t('হালনাগাদ নিশ্চিত করুন', 'Confirm Update')}
             </button>
           </div>
         </form>

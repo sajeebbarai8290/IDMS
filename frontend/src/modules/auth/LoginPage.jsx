@@ -29,8 +29,12 @@ export const LoginPage = () => {
         <div className="col-12 col-md-8 col-lg-6 col-xl-5">
           <div className="card shadow-lg border-0 rounded-4 overflow-hidden">
             <div className="bg-success p-4 text-center text-white">
-              <div className="rounded-circle bg-white text-success d-inline-flex align-items-center justify-content-center mb-3 shadow" style={{ width: 64, height: 64 }}>
-                <i className="bi bi-shield-check fs-2"></i>
+              <div className="rounded-circle bg-white d-inline-flex align-items-center justify-content-center mb-3 shadow p-1" style={{ width: 72, height: 72 }}>
+                <img
+                  src="/govt-logo.svg"
+                  alt="গণপ্রজাতন্ত্রী বাংলাদেশ সরকার"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
               </div>
               <h4 className="fw-bold mb-1">সমন্বিত দুর্যোগ ব্যবস্থাপনা সিস্টেম</h4>
               <div className="small opacity-75">Integrated Disaster Management System (IDMS)</div>

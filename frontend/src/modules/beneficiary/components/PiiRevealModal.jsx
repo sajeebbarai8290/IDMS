@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useLanguage } from '../../../contexts/LanguageContext';
 
 export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmasked }) => {
+  const { t } = useLanguage();
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [unmaskedData, setUnmaskedData] = useState(null);
@@ -21,20 +23,30 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
           ...dataPayload,
           unmasked_nid: unmaskedNid,
           unmasked_mobile: dataPayload?.unmasked_mobile || res?.unmasked_mobile,
-          warning: dataPayload?.warning || res?.warning || 'তথ্য উন্মোচন অডিট লগে রেকর্ড করা হয়েছে।',
+          warning:
+            dataPayload?.warning ||
+            res?.warning ||
+            t('তথ্য উন্মোচন অডিট লগে রেকর্ড করা হয়েছে।', 'PII reveal event has been recorded in the audit log.'),
         };
         setUnmaskedData(finalData);
         if (onUnmasked) {
           onUnmasked(finalData);
         }
       } else {
-        setError(dataPayload?.message || res?.message || 'অনুমোদন ব্যর্থ হয়েছে বা অনুমতি নেই।');
+        setError(
+          dataPayload?.message ||
+            res?.message ||
+            t('অনুমোদন ব্যর্থ হয়েছে বা অনুমতি নেই।', 'Authorization failed or permission denied.')
+        );
       }
     } catch (err) {
       const errorMsg =
         err?.message ||
         err?.response?.data?.message ||
-        'সংবেদনশীল তথ্য উন্মোচন করার অনুমতি নেই। (Unauthorized to decrypt PII)';
+        t(
+          'সংবেদনশীল তথ্য উন্মোচন করার অনুমতি নেই।',
+          'Unauthorized to decrypt sensitive PII.'
+        );
       setError(errorMsg);
     } finally {
       setLoading(false);
@@ -53,10 +65,10 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
         type="button"
         className="btn btn-outline-danger btn-sm"
         onClick={() => setShow(true)}
-        title="সংবেদনশীল নাগরিক তথ্য উন্মোচন করুন"
+        title={t('সংবেদনশীল নাগরিক তথ্য উন্মোচন করুন', 'Reveal Sensitive Citizen PII')}
       >
         <i className="bi bi-eye-fill me-1"></i>
-        এনআইডি দেখুন (PII)
+        {t('এনআইডি দেখুন (PII)', 'View NID (PII)')}
       </button>
 
       {show && (
@@ -66,7 +78,7 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
               <div className="modal-header bg-danger-subtle text-danger">
                 <h5 className="modal-title">
                   <i className="bi bi-shield-lock-fill me-2"></i>
-                  সংবেদনশীল তথ্য উন্মোচন (PII Decryption)
+                  {t('সংবেদনশীল তথ্য উন্মোচন (PII Decryption)', 'Sensitive Information Disclosure (PII Decryption)')}
                 </h5>
                 <button type="button" className="btn-close" onClick={handleClose}></button>
               </div>
@@ -74,8 +86,11 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
                 <div className="alert alert-warning py-2 mb-3">
                   <small>
                     <i className="bi bi-exclamation-triangle-fill me-1"></i>
-                    <strong>সতর্কবার্তা:</strong> এই তথ্য উন্মোচন করার প্রতিটি ঘটনা সার্ভার অডিট ট্রেইলে (Audit Log)
-                    আপনার ইউজার আইডি ও আইপি এড্রেস সহ স্থায়ীভাবে সংরক্ষিত হবে।
+                    <strong>{t('সতর্কবার্তা:', 'Warning:')}</strong>{' '}
+                    {t(
+                      'এই তথ্য উন্মোচন করার প্রতিটি ঘটনা সার্ভার অডিট ট্রেইলে (Audit Log) আপনার ইউজার আইডি ও আইপি এড্রেস সহ স্থায়ীভাবে সংরক্ষিত হবে।',
+                      'Every PII decryption event is permanently recorded in the server Audit Log along with your User ID and IP address.'
+                    )}
                   </small>
                 </div>
 
@@ -84,12 +99,16 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
                 {unmaskedData ? (
                   <div className="bg-light p-3 rounded border">
                     <div className="mb-2">
-                      <small className="text-muted d-block">উন্মোচিত জাতীয় পরিচয়পত্র (Unmasked NID):</small>
+                      <small className="text-muted d-block">
+                        {t('উন্মোচিত জাতীয় পরিচয়পত্র (Unmasked NID):', 'Unmasked National ID (NID):')}
+                      </small>
                       <strong className="fs-5 text-dark font-monospace">{unmaskedData.unmasked_nid}</strong>
                     </div>
                     {unmaskedData.unmasked_mobile && (
                       <div className="mb-2">
-                        <small className="text-muted d-block">মোবাইল নম্বর (Unmasked Mobile):</small>
+                        <small className="text-muted d-block">
+                          {t('মোবাইল নম্বর (Unmasked Mobile):', 'Unmasked Mobile Number:')}
+                        </small>
                         <strong className="fs-6 text-dark font-monospace">{unmaskedData.unmasked_mobile}</strong>
                       </div>
                     )}
@@ -103,13 +122,19 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
                 ) : (
                   <div>
                     <p className="mb-2 text-muted">
-                      বর্তমান মাস্কড তথ্য: এনআইডি: <code className="fs-6">{maskedNid || '••••••••••••'}</code>
+                      {t('বর্তমান মাস্কড তথ্য: এনআইডি:', 'Current Masked Data: NID:')}{' '}
+                      <code className="fs-6">{maskedNid || '••••••••••••'}</code>
                       {maskedMobile && (
-                        <span>, মোবাইল: <code className="fs-6">{maskedMobile}</code></span>
+                        <span>
+                          , {t('মোবাইল:', 'Mobile:')} <code className="fs-6">{maskedMobile}</code>
+                        </span>
                       )}
                     </p>
                     <p className="small text-secondary mb-3">
-                      আপনি কি এই নাগরিকের সম্পূর্ণ জাতীয় পরিচয়পত্র ও ব্যক্তিগত ফোন নম্বর দেখতে চান?
+                      {t(
+                        'আপনি কি এই নাগরিকের সম্পূর্ণ জাতীয় পরিচয়পত্র ও ব্যক্তিগত ফোন নম্বর দেখতে চান?',
+                        'Do you want to decrypt and view this citizen\'s full National ID and personal phone number?'
+                      )}
                     </p>
                   </div>
                 )}
@@ -118,7 +143,7 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
                 {!unmaskedData ? (
                   <>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={handleClose}>
-                      বাতিল করুন
+                      {t('বাতিল করুন', 'Cancel')}
                     </button>
                     <button
                       type="button"
@@ -129,16 +154,16 @@ export const PiiRevealModal = ({ householdId, maskedNid, maskedMobile, onUnmaske
                       {loading ? (
                         <>
                           <span className="spinner-border spinner-border-sm me-1"></span>
-                          উন্মোচিত হচ্ছে...
+                          {t('উন্মোচিত হচ্ছে...', 'Decrypting...')}
                         </>
                       ) : (
-                        'অনুমোদন দিয়ে দেখুন (Decrypt)'
+                        t('অনুমোদন দিয়ে দেখুন (Decrypt)', 'Confirm & Decrypt PII')
                       )}
                     </button>
                   </>
                 ) : (
                   <button type="button" className="btn btn-primary btn-sm" onClick={handleClose}>
-                    সম্পন্ন
+                    {t('সম্পন্ন', 'Done')}
                   </button>
                 )}
               </div>
