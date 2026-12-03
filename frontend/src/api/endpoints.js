@@ -9,6 +9,7 @@ export const ENDPOINTS = {
   AUTH: {
     USER: '/auth/user',
     SYNC: '/auth/sync',
+    DEV_LOGIN: '/auth/dev-login',
     LOGOUT: '/auth/logout',
     SCOPE_CHECK: '/auth/scope-check',
   },

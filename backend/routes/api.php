@@ -97,6 +97,7 @@ Route::prefix('v1')->group(function () {
     // Public / Inspection Endpoints
     Route::get('/health', [HealthController::class, 'check'])->name('api.v1.health');
     Route::get('/system/info', [HealthController::class, 'systemInfo'])->name('api.v1.system.info');
+    Route::post('/auth/dev-login', [AuthController::class, 'devLogin'])->name('api.v1.auth.dev_login');
 
     // Keycloak Protected API Routes
     Route::middleware('keycloak.auth')->group(function () {

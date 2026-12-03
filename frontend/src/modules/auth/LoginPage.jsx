@@ -9,6 +9,8 @@ export const LoginPage = () => {
   const location = useLocation();
   const [selectedRole, setSelectedRole] = useState('ROLE_DRRO');
   const [selectedTier, setSelectedTier] = useState('DISTRICT');
+  const [devLoading, setDevLoading] = useState(false);
+  const [devError, setDevError] = useState('');
 
   const from = location.state?.from?.pathname || '/dashboard';
 
@@ -18,9 +20,20 @@ export const LoginPage = () => {
     }
   }, [isAuthenticated, navigate, from]);
 
-  const handleDevLogin = () => {
-    devLogin(selectedRole, selectedTier);
-    navigate(from, { replace: true });
+  const handleDevLogin = async () => {
+    setDevError('');
+    setDevLoading(true);
+    try {
+      await devLogin(selectedRole, selectedTier);
+      navigate(from, { replace: true });
+    } catch (err) {
+      setDevError(
+        err?.message ||
+        'Dev Mode লগইন ব্যর্থ হয়েছে। ব্যাকএন্ড সার্ভার ও KEYCLOAK_DEV_AUTH_ENABLED যাচাই করুন।'
+      );
+    } finally {
+      setDevLoading(false);
+    }
   };
 
   return (
@@ -134,14 +147,24 @@ export const LoginPage = () => {
                   </select>
                 </div>
 
+                {devError && (
+                  <div className="alert alert-danger py-2 px-3 small mb-2" role="alert">
+                    <i className="bi bi-exclamation-triangle-fill me-1"></i>
+                    {devError}
+                  </div>
+                )}
+
                 <Button
                   variant="outline-secondary"
                   size="sm"
                   className="w-100 mt-2"
                   icon="bi-box-arrow-in-right"
+                  disabled={devLoading}
                   onClick={handleDevLogin}
                 >
-                  নির্বাচিত ভূমিকায় প্রবেশ করুন (Dev Mode)
+                  {devLoading
+                    ? 'প্রবেশ করা হচ্ছে...'
+                    : 'নির্বাচিত ভূমিকায় প্রবেশ করুন (Dev Mode)'}
                 </Button>
               </div>
             </div>

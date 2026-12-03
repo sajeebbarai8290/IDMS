@@ -42,10 +42,11 @@ export const AuthProvider = ({ children }) => {
     keycloakService.login();
   }, []);
 
-  const devLogin = useCallback((role = 'ROLE_DRRO', tier = 'DISTRICT') => {
-    const profile = keycloakService.devLogin(role, tier);
+  const devLogin = useCallback(async (role = 'ROLE_DRRO', tier = 'DISTRICT') => {
+    const profile = await keycloakService.devLogin(role, tier);
     setUser(profile);
     setIsAuthenticated(true);
+    return profile;
   }, []);
 
   const logout = useCallback(() => {

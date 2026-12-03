@@ -453,4 +453,97 @@ class KeycloakAuthenticationTest extends TestCase
                 'has_access' => true,
             ]);
     }
+
+    /**
+     * 13. Dev Mode login endpoint is strictly blocked outside APP_ENV=local.
+     */
+    public function test_dev_login_disabled_outside_local_environment(): void
+    {
+        config(['services.keycloak.dev_auth_enabled' => true]);
+
+        $response = $this->postJson('/api/v1/auth/dev-login', [
+            'role' => 'ROLE_DRRO',
+            'tier' => 'DISTRICT',
+        ]);
+
+        $response->assertStatus(403)
+            ->assertJson([
+                'success' => false,
+                'error' => [
+                    'code' => 'DEV_AUTH_DISABLED',
+                ],
+            ]);
+    }
+
+    /**
+     * 14. Dev Mode login issues a backend-signed token that authenticates protected API calls in local env.
+     */
+    public function test_dev_login_issues_valid_token_and_authenticates_in_local_mode(): void
+    {
+        $originalEnv = app()->environment();
+        app()->detectEnvironment(fn () => 'local');
+        config(['services.keycloak.dev_auth_enabled' => true]);
+
+        try {
+            $loginResponse = $this->postJson('/api/v1/auth/dev-login', [
+                'role' => 'ROLE_DRRO',
+                'tier' => 'DISTRICT',
+            ]);
+
+            $loginResponse->assertStatus(200)
+                ->assertJson([
+                    'success' => true,
+                    'token_type' => 'Bearer',
+                    'dev_mode' => true,
+                    'user' => [
+                        'role' => 'ROLE_DRRO',
+                        'administrative_scope' => [
+                            'tier_level' => 'DISTRICT',
+                            'ancestry_path' => '/40/47/',
+                        ],
+                    ],
+                ]);
+
+            $token = $loginResponse->json('access_token');
+            $this->assertNotEmpty($token);
+
+            $this->withToken($token)
+                ->getJson('/api/v1/auth/user')
+                ->assertStatus(200)
+                ->assertJson([
+                    'success' => true,
+                    'user' => [
+                        'role' => 'ROLE_DRRO',
+                        'administrative_scope' => [
+                            'tier_level' => 'DISTRICT',
+                            'ancestry_path' => '/40/47/',
+                        ],
+                    ],
+                ]);
+
+            // Verify tampered dev token is still rejected
+            $parts = explode('.', $token);
+            $tampered = $parts[0] . '.' . $parts[1] . '.' . substr($parts[2], 0, -4) . 'AAAA';
+            $this->withToken($tampered)
+                ->getJson('/api/v1/auth/user')
+                ->assertStatus(401);
+        } finally {
+            app()->detectEnvironment(fn () => $originalEnv);
+            config(['services.keycloak.dev_auth_enabled' => false]);
+        }
+    }
+
+    /**
+     * 15. Forged token claiming dev kid is rejected when dev auth is disabled.
+     */
+    public function test_forged_dev_kid_rejected_when_dev_auth_disabled(): void
+    {
+        config(['services.keycloak.dev_auth_enabled' => false]);
+
+        $token = $this->createToken([], ['kid' => 'idms-local-dev-key']);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/user')
+            ->assertStatus(401);
+    }
 }

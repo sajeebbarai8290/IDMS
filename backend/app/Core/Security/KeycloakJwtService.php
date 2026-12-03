@@ -20,6 +20,8 @@ use Throwable;
  */
 class KeycloakJwtService
 {
+    public const DEV_KEY_ID = 'idms-local-dev-key';
+
     protected string $realm;
     protected string $jwksUrl;
     protected string $issuer;
@@ -95,14 +97,88 @@ class KeycloakJwtService
             }
         }
 
-        // 5. Cryptographic RS256 Signature Verification via Keycloak JWKS
+        // 5. Cryptographic Signature Verification (Local Dev Simulator or Keycloak JWKS RS256)
+        $kid = $header['kid'] ?? null;
+        if ($this->isDevAuthEnabled() && $kid === self::DEV_KEY_ID) {
+            $this->verifyDevSignature($headerB64 . '.' . $payloadB64, $signatureB64);
+            return $payload;
+        }
+
         $skipSignature = config('services.keycloak.skip_signature_verification', false) && app()->environment('testing');
         if (!$skipSignature) {
-            $kid = $header['kid'] ?? null;
             $this->verifySignature($headerB64 . '.' . $payloadB64, $signatureB64, $kid);
         }
 
         return $payload;
+    }
+
+    /**
+     * Determine whether local development role simulator authentication is enabled.
+     * Strictly locked to APP_ENV=local and explicit config flag.
+     */
+    public function isDevAuthEnabled(): bool
+    {
+        return app()->environment('local')
+            && (bool) config('services.keycloak.dev_auth_enabled', false);
+    }
+
+    /**
+     * Issue a backend-signed local development JWT for role simulation.
+     *
+     * @param array $claims
+     * @return string
+     * @throws AuthenticationException
+     */
+    public function issueDevToken(array $claims): string
+    {
+        if (!$this->isDevAuthEnabled()) {
+            throw new AuthenticationException('Local dev authentication is disabled.');
+        }
+
+        $appKey = (string) config('app.key');
+        if ($appKey === '') {
+            throw new AuthenticationException('Application key is missing for local dev token signing.');
+        }
+
+        $now = time();
+        $payload = array_merge([
+            'iss' => $this->issuer,
+            'aud' => $this->audience,
+            'iat' => $now,
+            'nbf' => $now,
+            'exp' => $now + 3600 * 8,
+        ], $claims);
+
+        $headerB64 = $this->base64UrlEncode((string) json_encode([
+            'alg' => 'RS256',
+            'typ' => 'JWT',
+            'kid' => self::DEV_KEY_ID,
+        ]));
+        $payloadB64 = $this->base64UrlEncode((string) json_encode($payload));
+        $signingInput = "{$headerB64}.{$payloadB64}";
+        $signature = hash_hmac('sha256', 'idms-dev-jwt:' . $signingInput, $appKey, true);
+
+        return "{$signingInput}." . $this->base64UrlEncode($signature);
+    }
+
+    /**
+     * Verify HMAC-SHA256 signature for local development simulator tokens.
+     *
+     * @throws AuthenticationException
+     */
+    protected function verifyDevSignature(string $data, string $signatureB64): void
+    {
+        $appKey = (string) config('app.key');
+        if ($appKey === '') {
+            throw new AuthenticationException('Application key is missing for local dev token verification.');
+        }
+
+        $expected = hash_hmac('sha256', 'idms-dev-jwt:' . $data, $appKey, true);
+        $actual = $this->base64UrlDecodeBytes($signatureB64);
+
+        if (!is_string($actual) || !hash_equals($expected, $actual)) {
+            throw new AuthenticationException('Local dev token signature verification failed.');
+        }
     }
 
     /**
@@ -179,6 +255,11 @@ class KeycloakJwtService
         }
 
         return null;
+    }
+
+    protected function base64UrlEncode(string $input): string
+    {
+        return rtrim(strtr(base64_encode($input), '+/', '-_'), '=');
     }
 
     /**

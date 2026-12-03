@@ -40,6 +40,7 @@ return [
         'issuer' => env('KEYCLOAK_TOKEN_ISSUER', 'http://localhost:8080/realms/idms-gov-realm'),
         'audience' => env('KEYCLOAK_TOKEN_AUDIENCE', 'idms-backend-api'),
         'cache_ttl' => env('KEYCLOAK_JWKS_CACHE_TTL', 86400),
+        'dev_auth_enabled' => (bool) env('KEYCLOAK_DEV_AUTH_ENABLED', false),
         'admin_driver' => env('KEYCLOAK_ADMIN_DRIVER', 'mock'), // 'mock' (dev/test) | 'keycloak' (Admin REST API)
         'admin_client_id' => env('KEYCLOAK_ADMIN_CLIENT_ID'),
         'admin_client_secret' => env('KEYCLOAK_ADMIN_CLIENT_SECRET'),

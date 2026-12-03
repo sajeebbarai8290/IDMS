@@ -24,6 +24,7 @@ const STORAGE_KEYS = {
   CODE_VERIFIER: 'idms_pkce_verifier',
   OAUTH_STATE: 'idms_oauth_state',
   USER_DATA: 'idms_user_profile',
+  DEV_MODE: 'idms_dev_mode',
 };
 
 class KeycloakService {
@@ -148,6 +149,7 @@ class KeycloakService {
         // Clean up PKCE verifier and state
         sessionStorage.removeItem(STORAGE_KEYS.CODE_VERIFIER);
         sessionStorage.removeItem(STORAGE_KEYS.OAUTH_STATE);
+        sessionStorage.removeItem(STORAGE_KEYS.DEV_MODE);
 
         const profile = this.getUserProfile();
         this._completedCallbackKey = callbackKey;
@@ -244,8 +246,8 @@ class KeycloakService {
         roles: decoded.roles || decoded.realm_access?.roles || ['ROLE_FIELD_ENUMERATOR'],
         administrativeScope: {
           tier_level: decoded.tier_level || decoded.administrative_profile?.tier_level || 'NATIONAL',
-          name_en: decoded.name || 'Jurisdiction',
-          name_bn: decoded.designation || 'অধিক্ষেত্র',
+          name_en: decoded.scope_name_en || decoded.name || 'Jurisdiction',
+          name_bn: decoded.scope_name_bn || decoded.designation || 'অধিক্ষেত্র',
           ancestry_path: decoded.ancestry_path || decoded.administrative_profile?.ancestry_path || '/',
           scope_id: decoded.scope_id || decoded.administrative_profile?.scope_id,
         },
@@ -256,40 +258,41 @@ class KeycloakService {
   }
 
   /**
-   * Local Dev/Mock Login simulator for development testing.
+   * Check whether the active session was created by Local Dev Mode Simulator.
    */
-  devLogin(role = 'ROLE_DRRO', tier = 'DISTRICT') {
-    const ancestryByTier = {
-      NATIONAL: '/',
-      DIVISION: '/40/',
-      DISTRICT: '/40/47/',
-      UPAZILA: '/40/47/12/',
-      UNION: '/40/47/12/35/',
-      FIELD: '/40/47/12/35/',
-    };
+  isDevMode() {
+    return sessionStorage.getItem(STORAGE_KEYS.DEV_MODE) === 'true';
+  }
 
-    const mockPayload = {
-      sub: '4a7f29b0-8c21-41e9-b541-6e3e57f20108',
-      preferred_username: role.toLowerCase(),
-      name: `${role} (Dev Simulator)`,
-      email: `${role.toLowerCase()}@modmr.gov.bd`,
-      roles: [role],
-      exp: Math.floor(Date.now() / 1000) + 3600 * 8,
-      nbf: Math.floor(Date.now() / 1000),
-      iat: Math.floor(Date.now() / 1000),
-      iss: `${KEYCLOAK_CONFIG.url}/realms/${KEYCLOAK_CONFIG.realm}`,
-      aud: 'idms-backend-api',
-      tier_level: tier,
-      ancestry_path: ancestryByTier[tier] || '/',
-      designation: role,
-    };
+  /**
+   * Local Dev/Mock Login simulator for development testing.
+   * Requests a backend-signed local dev JWT from /api/v1/auth/dev-login so API calls authenticate properly.
+   */
+  async devLogin(role = 'ROLE_DRRO', tier = 'DISTRICT') {
+    const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+    const response = await fetch(`${apiBase}/auth/dev-login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({ role, tier }),
+    });
 
-    const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'dev-key' }));
-    const payload = btoa(JSON.stringify(mockPayload));
-    const signature = btoa('mock-dev-signature-modmr-keycloak');
-    const mockToken = `${header}.${payload}.${signature}`;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data?.access_token) {
+      throw new Error(
+        data?.error?.message ||
+        data?.message ||
+        'Dev mode login failed. Ensure backend is running with KEYCLOAK_DEV_AUTH_ENABLED=true.'
+      );
+    }
 
-    sessionStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, mockToken);
+    sessionStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, data.access_token);
+    sessionStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+    sessionStorage.removeItem(STORAGE_KEYS.ID_TOKEN);
+    sessionStorage.setItem(STORAGE_KEYS.DEV_MODE, 'true');
+
     return this.getUserProfile();
   }
 
@@ -301,13 +304,16 @@ class KeycloakService {
     sessionStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
     sessionStorage.removeItem(STORAGE_KEYS.ID_TOKEN);
     sessionStorage.removeItem(STORAGE_KEYS.USER_DATA);
+    sessionStorage.removeItem(STORAGE_KEYS.DEV_MODE);
   }
 
   /**
-   * Secure OIDC Logout redirecting to Keycloak end-session endpoint.
+   * Secure OIDC Logout redirecting to Keycloak end-session endpoint (or /login in Dev Mode).
    */
   logout() {
     const token = this.getToken();
+    const isDev = this.isDevMode();
+
     if (token) {
       const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
       try {
@@ -326,6 +332,11 @@ class KeycloakService {
 
     const idToken = sessionStorage.getItem(STORAGE_KEYS.ID_TOKEN);
     this.clearSession();
+
+    if (isDev) {
+      window.location.href = `${window.location.origin}/login`;
+      return;
+    }
 
     const postLogoutRedirect = encodeURIComponent(`${window.location.origin}/login`);
     let logoutUrl = `${KEYCLOAK_CONFIG.url}/realms/${KEYCLOAK_CONFIG.realm}/protocol/openid-connect/logout?client_id=${KEYCLOAK_CONFIG.clientId}&post_logout_redirect_uri=${postLogoutRedirect}`;
