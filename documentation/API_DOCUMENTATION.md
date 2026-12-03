@@ -551,6 +551,50 @@ interface NidVerificationServiceInterface
 - `POST /api/v1/documents/{document}/submit-approval`, `POST /approve`, `POST /reject`, `POST /archive` — Document approval workflow enforcing 4-eye SoD (`actor !== uploaded_by && actor !== submitted_by`) and `ROLE_SUPER_ADMIN` operational blackout.
 - `POST /api/v1/documents/{document}/verify-integrity` & `GET /history` — Recompute live SHA-256 checksum from private storage (`document.file.verify_integrity`) and inspect combined `document_access_logs` + `audit.audit_logs` history.
 
+---
 
+## 18. Module 15: Reporting & Analytics Implemented Endpoints (`/api/v1/reports/*`)
 
+### 18.1 Cross-Module Dashboard, Geographical & Time-Based Analytics
+- `GET /api/v1/reports/dashboard` — Redis-cached (120s TTL) cross-module KPIs and operational breakdown across all 9 domains (`disaster`, `beneficiary`, `relief`, `damage`, `resource`, `warehouse`, `volunteer`, `project`, `response`), strictly enforcing 7-tier hierarchical scoping, cross-organization aggregation denial (`403`), verified vs unverified damage separation, data completeness notices, and provenance metadata (`generated_at`, `applied_filters`, `scope`, `data_sources`, `methodology_notes`).
+- `GET /api/v1/reports/lookups` — Scoped administrative units, disaster categories, scoped disasters, scoped organizations, scoped projects, relief categories, beneficiary vulnerability categories, assessment statuses, report types, time granularities, and export formats.
+- `GET /api/v1/reports/geographical?tier_level={DIVISION|DISTRICT|UPAZILA|UNION}` — Hierarchical administrative unit rollup of disaster impact, relief coverage (`allocated` vs `distributed` & %), vulnerable beneficiary distribution, and verified damage loss (BDT), plus normalized geographic heatmap points and missing-coordinate completeness notices.
+- `GET /api/v1/reports/time-series?time_granularity={DAILY|WEEKLY|MONTHLY|QUARTERLY|ANNUAL|CUSTOM}` — Time-bucketed trend series and symmetric previous-period historical comparisons (`current`, `previous`, `delta`, `pct_change`) across disasters, beneficiaries, relief vouchers/quantities, verified damage assessments/loss, projects, and response operations.
+- Supported Cross-Module Filters: `disaster_category`, `disaster_event_id`, `administrative_unit_id`, `organization_id`, `organization_name`, `beneficiary_category`, `project_id`, `relief_category_id`, `assessment_status`, `date_from`, `date_to`.
+
+### 18.2 Dynamic Report Builder & Saved Configurations
+- `GET /api/v1/reports/builder/schema` — Column catalog and report type definitions across 11 analytical report types (`EXECUTIVE_SUMMARY`, `GEOGRAPHICAL_COVERAGE`, `DISASTER_IMPACT`, `BENEFICIARY_VULNERABILITY`, `RELIEF_DISTRIBUTION`, `DAMAGE_ASSESSMENT`, `RESOURCE_ASSET`, `WAREHOUSE_INVENTORY`, `VOLUNTEER_OPERATIONS`, `PROJECT_PROGRESS`, `RESPONSE_OPERATIONS`); strictly excludes citizen/volunteer PII and anonymizes `ROLE_EXTERNAL_PARTNER` schemas.
+- `POST /api/v1/reports/builder/preview` — Executes scoped dynamic report queries with selected non-PII columns, multi-dimensional filters, sorting, and pagination (`per_page`, `page`).
+- `GET/POST /api/v1/reports/configurations`, `GET/PUT/DELETE /api/v1/reports/configurations/{configuration}` — List visible system templates & saved configurations, save new reusable configurations (`PRIVATE`, `ORGANIZATION`, `JURISDICTION`, `NATIONAL` visibility), update owner configurations, and archive configurations (`AuditLog` recorded).
+
+### 18.3 Situation Reports (SitRep) & Multi-Format Exports
+- `GET /api/v1/reports/sitreps`, `GET /api/v1/reports/sitreps/{sitrep}` — View scoped National & Regional Situation Reports (`report.sitrep.view`).
+- `POST /api/v1/reports/sitreps/generate` — Compile and persist an auditable bilingual Situation Report (`DAILY`, `WEEKLY`, `EVENT`, `AD_HOC`) with verified vs unverified snapshot and completeness notices (`report.sitrep.generate`).
+- `GET/POST /api/v1/reports/exports`, `GET /api/v1/reports/exports/{export}`, `GET /api/v1/reports/exports/{export}/download` — Generate and download `PDF`, `XLSX`, `CSV` (UTF-8 BOM), and `DOCX` reports (`report.analytics.export`). Supports synchronous generation and background queued processing (`GenerateReportExportJob`) for large datasets, storing files on private `reports_private` storage with SHA-256 checksums and audit logging.
+
+---
+
+## 19. Module 16: Centralized Audit Trail Implemented Endpoints (`/api/v1/audit/*` & `/api/v1/auth/logout`)
+
+### 19.1 Authentication & Correlation Telemetry
+- `POST /api/v1/auth/sync` — Synchronizes Keycloak OIDC claims and records `USER_LOGIN` in `audit.audit_logs`.
+- `POST /api/v1/auth/logout` — Records `USER_LOGOUT` in `audit.audit_logs` prior to OIDC end-session redirect.
+- Global `CorrelationIdMiddleware` attaches and propagates `X-Correlation-ID` across all API requests and audit log entries.
+
+### 19.2 Audit Ledger, PII Access Log & Integrity Verification
+- `GET /api/v1/audit/dashboard` — Scoped KPI summary, module/event-type/severity breakdowns, top active users, 14-day trend, and national hash-chain integrity status (`audit.log.view`).
+- `GET /api/v1/audit/lookups` — Scoped users, organizations, administrative units, module labels, event types, severities, and distinct action names (`audit.log.view`).
+- `GET /api/v1/audit/logs` — Paginated, searchable, and filterable audit trail (`user_id`, `keycloak_sub`, `module_code`, `action_name`, `event_type`, `severity`, `organization_id`, `administrative_unit_id`, `auditable_type`, `auditable_id`, `correlation_id`, `ip_address`, `date_from`, `date_to`, `search`). Enforces 7-tier hierarchical scoping and excludes PII decryption logs unless the actor holds `audit.pii_access.view`.
+- `GET /api/v1/audit/logs/pii-access` — Dedicated PII decryption audit ledger (`audit.pii_access.view`); records `AUDIT_PII_ACCESS_LOG_VIEWED`.
+- `GET /api/v1/audit/logs/{auditLog}` — Full audit event detail including actor, Keycloak `sub`, organization, administrative scope, correlation ID, SHA-256 chain seal, and field-level `old_values` vs `new_values` diff; records `AUDIT_LOG_VIEWED`.
+- `PUT/PATCH/DELETE /api/v1/audit/logs/{auditLog}` — Always rejected with `403 Forbidden` (`IMMUTABLE_AUDIT_LOG`), backed by Eloquent model guards and PostgreSQL `BEFORE UPDATE OR DELETE` triggers.
+- `POST /api/v1/audit/integrity/verify` — Verifies the SHA-256 tamper-evident hash chain across stored audit records (national audit roles only) and records `AUDIT_INTEGRITY_VERIFIED` or `AUDIT_INTEGRITY_FAILED`.
+
+### 19.3 Audit Reports & Exports
+- `GET /api/v1/audit/reports/user-activity` — User Activity Report (with per-actor action/login/logout breakdown).
+- `GET /api/v1/audit/reports/administrative-activity` — Administrative Activity Report (RBAC, scope assignments, lifecycle, configuration changes).
+- `GET /api/v1/audit/reports/record-modification` — Record Modification Report (create/update/delete diffs and changed fields).
+- `GET /api/v1/audit/reports/approval-history` — Approval History Report (approvals, rejections, certifications, manual overrides).
+- `GET /api/v1/audit/reports/security-events` — Security Event Report (auth, access blocks, PII decryptions, sensitive document accesses, audit accesses, exports).
+- `POST /api/v1/audit/export` — Exports filtered audit logs or any of the 5 audit reports in `CSV`, `XLSX`, or `PDF` (`audit.log.export`), returning `X-Export-SHA256` and recording `AUDIT_LOG_EXPORTED`.
 

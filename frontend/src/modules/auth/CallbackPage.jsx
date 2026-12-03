@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { keycloakService } from '../../api/keycloakService';
+import axiosClient from '../../api/axiosClient';
+import { ENDPOINTS } from '../../api/endpoints';
 import { useAuth } from '../../hooks/useAuth';
 
 /**
@@ -45,10 +47,11 @@ export const CallbackPage = () => {
         // 3. Exchange authorization code for tokens using PKCE verifier
         await keycloakService.handleCallback(code, state);
 
-        // 4. Update React AuthContext state with fresh tokens
+        // 4. Update React AuthContext state with fresh tokens and record login sync
         if (syncSession) {
           await syncSession();
         }
+        axiosClient.post(ENDPOINTS.AUTH.SYNC).catch(() => {});
 
         setStatus('success');
 

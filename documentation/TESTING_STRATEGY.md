@@ -69,3 +69,17 @@ Disasters cause acute spikes in concurrent traffic. k6 load scripts simulate:
   - HTTP 95th percentile response time &le; 300ms.
   - Zero database deadlocks on inventory tables.
   - Error rate < 0.1%.
+
+---
+
+## 4. Module 15 (Reporting & Analytics) Automated Test Coverage
+- **Unit Tests (`backend/tests/Unit/Reporting/ReportingEngineAndExportUnitTest.php`)**: Verifies UTF-8 BOM CSV export with provenance/completeness headers, multi-sheet OOXML `.xlsx` archive structure, OOXML `.docx` document XML with bilingual UTF-8 Bangla/English content, and `%PDF-1.4` binary generation (`NativePdfRenderer`).
+- **Feature Tests (`backend/tests/Feature/Api/V1/ReportingModuleTest.php`)**: Verifies 401 unauthenticated rejection, cross-module aggregation across all 9 domains, strict separation of verified vs unverified D-Form loss figures, completeness notice generation, 7-tier hierarchical scoping & 403 blocking on cross-jurisdiction/cross-organization requests, `ROLE_EXTERNAL_PARTNER` PII exclusion & read-only enforcement, Division/District geographical analytics & time-series historical comparisons, Report Builder configuration saving/execution, synchronous `PDF`/`XLSX`/`CSV`/`DOCX` download, `GenerateReportExportJob` background queue dispatch, SitRep compilation & role authorization, and `AuditLog` persistence.
+- **Full Suite Verification**: `php artisan test` executed after final Module 15 edits — **162 passed (1453 assertions)**.
+
+---
+
+## 5. Module 16 (Centralized Audit Trail) Automated Test Coverage
+- **Unit Tests (`backend/tests/Unit/Audit/AuditServiceAndSanitizerTest.php`)**: Verifies secret/token/encrypted-field redaction and raw NID/bank-account masking (`AuditSanitizer`), automatic inference of `module_code`/`event_type`/`severity`, `changed_fields` diff calculation, `Asia/Dhaka` (+06:00) timestamp and SHA-256 hash-chain consistency across reload, Eloquent `update`/`delete` immutability exceptions (`LogicException`), and out-of-band DB tampering detection.
+- **Feature Tests (`backend/tests/Feature/Api/V1/AuditModuleTest.php`)**: Verifies 401 unauthenticated rejection, RBAC enforcement (`audit.log.view`, `audit.pii_access.view`, `audit.log.export`, national-only integrity verification, 403 rejection of `PUT`/`PATCH`/`DELETE` on audit logs), 7-tier hierarchical jurisdiction isolation, `USER_LOGIN` / `USER_LOGOUT` events, confidential document download auditing without duplicate logs, `X-Correlation-ID` propagation, self-auditing of detail/PII/report/export/verify accesses, all 5 audit reports (`USER_ACTIVITY`, `ADMINISTRATIVE_ACTIVITY`, `RECORD_MODIFICATION`, `APPROVAL_HISTORY`, `SECURITY_EVENT`), CSV/XLSX/PDF exports, and `Asia/Dhaka` date-range filtering.
+- **Full Suite Verification**: `php artisan test` executed after final Module 16 edits — **171 passed (1561 assertions)**.

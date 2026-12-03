@@ -307,6 +307,23 @@ class KeycloakService {
    * Secure OIDC Logout redirecting to Keycloak end-session endpoint.
    */
   logout() {
+    const token = this.getToken();
+    if (token) {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+      try {
+        fetch(`${apiBase}/auth/logout`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/json',
+          },
+          keepalive: true,
+        }).catch(() => {});
+      } catch {
+        // Best-effort audit notification before redirect
+      }
+    }
+
     const idToken = sessionStorage.getItem(STORAGE_KEYS.ID_TOKEN);
     this.clearSession();
 

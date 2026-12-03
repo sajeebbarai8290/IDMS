@@ -128,6 +128,21 @@ import DocumentUploadPage from '../modules/document/pages/DocumentUploadPage';
 import DocumentDetailPage from '../modules/document/pages/DocumentDetailPage';
 import DocumentCategoryPage from '../modules/document/pages/DocumentCategoryPage';
 
+// Module 15: Reporting & Analytics Pages
+import ReportingDashboardPage from '../modules/reporting/pages/ReportingDashboardPage';
+import GeographicalAnalyticsPage from '../modules/reporting/pages/GeographicalAnalyticsPage';
+import TimeAnalyticsPage from '../modules/reporting/pages/TimeAnalyticsPage';
+import ReportBuilderPage from '../modules/reporting/pages/ReportBuilderPage';
+import SitrepPage from '../modules/reporting/pages/SitrepPage';
+import ExportCenterPage from '../modules/reporting/pages/ExportCenterPage';
+
+// Module 16: Centralized Audit Trail Pages
+import AuditDashboardPage from '../modules/audit/pages/AuditDashboardPage';
+import AuditLogListPage from '../modules/audit/pages/AuditLogListPage';
+import AuditLogDetailPage from '../modules/audit/pages/AuditLogDetailPage';
+import AuditPiiAccessPage from '../modules/audit/pages/AuditPiiAccessPage';
+import AuditReportsPage from '../modules/audit/pages/AuditReportsPage';
+
 export const AppRoutes = () => {
   return (
     <Routes>
@@ -868,6 +883,21 @@ export const AppRoutes = () => {
       <Route path="/documents/categories" element={<ProtectedRoute><MainLayout><DocumentCategoryPage /></MainLayout></ProtectedRoute>} />
       <Route path="/documents/:id" element={<ProtectedRoute><MainLayout><DocumentDetailPage /></MainLayout></ProtectedRoute>} />
       <Route path="/documents/:id/edit" element={<ProtectedRoute><MainLayout><DocumentUploadPage /></MainLayout></ProtectedRoute>} />
+
+      {/* Module 15: Reporting & Analytics Routes */}
+      <Route path="/reports/dashboard" element={<ProtectedRoute><MainLayout><ReportingDashboardPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/reports/geographical" element={<ProtectedRoute><MainLayout><GeographicalAnalyticsPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/reports/time-analytics" element={<ProtectedRoute><MainLayout><TimeAnalyticsPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/reports/builder" element={<ProtectedRoute><MainLayout><ReportBuilderPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/reports/sitreps" element={<ProtectedRoute><MainLayout><SitrepPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/reports/exports" element={<ProtectedRoute><MainLayout><ExportCenterPage /></MainLayout></ProtectedRoute>} />
+
+      {/* Module 16: Centralized Audit Trail Routes */}
+      <Route path="/audit/dashboard" element={<ProtectedRoute><MainLayout><AuditDashboardPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/audit/logs" element={<ProtectedRoute><MainLayout><AuditLogListPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/audit/logs/:id" element={<ProtectedRoute><MainLayout><AuditLogDetailPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/audit/pii-access" element={<ProtectedRoute><MainLayout><AuditPiiAccessPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/audit/reports" element={<ProtectedRoute><MainLayout><AuditReportsPage /></MainLayout></ProtectedRoute>} />
 
       {/* Root Redirection */}
       <Route path="/" element={<Navigate to="/dashboard" replace />} />

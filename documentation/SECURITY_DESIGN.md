@@ -127,6 +127,11 @@ Keycloak user attributes are enriched via custom protocol mappers to embed admin
   - Column-level encryption for sensitive citizen PII (NID numbers, mobile numbers, beneficiary bank account details) using Laravel's native AES-256-GCM encryption with managed rotation keys.
 - **Encryption in Transit:** All inter-service communications (Laravel &harr; PostgreSQL, Laravel &harr; Redis, Laravel &harr; Keycloak, Laravel &harr; GeoServer) enforce mutual TLS (mTLS) or encrypted internal VPC channels.
 
+### 2.3 Centralized Audit Trail & Tamper-Evident Controls (Module 16)
+- **Centralized Sanitization (`AuditSanitizer`):** Automatically redacts (`[REDACTED]`) passwords, bearer/JWT tokens, secrets, and encrypted columns, and masks raw NIDs and financial account numbers before persistence.
+- **Tamper-Evident Append-Only Storage:** `audit.audit_logs` maintains a monotonic `sequence_no` and SHA-256 hash chain (`previous_checksum_sha256` &rarr; `checksum_sha256`), protected by Eloquent model immutability guards (`updating`/`deleting` blocked), `403 Forbidden` API mutation endpoints, and PostgreSQL `BEFORE UPDATE OR DELETE` triggers.
+- **Correlation & Access Auditing:** `CorrelationIdMiddleware` propagates `X-Correlation-ID` across API requests into audit logs; PII decryption logs require `audit.pii_access.view`, and audit detail views, reports, integrity verifications, and exports are themselves audited.
+
 ---
 
 ## 3. Backup and Disaster Recovery (BCDR) Architecture

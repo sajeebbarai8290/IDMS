@@ -1279,12 +1279,25 @@ erDiagram
     AUDIT_LOGS {
         uuid id PK
         uuid user_id FK
+        string keycloak_sub
         string action_name
+        string module_code
+        string event_type
+        string severity
         string auditable_type
         uuid auditable_id
-        jsonb old_values
-        jsonb new_values
+        uuid administrative_unit_id FK
+        uuid organization_id FK
+        json old_values
+        json new_values
+        json changed_fields
+        text summary
+        text reason
         string ip_address
+        string correlation_id
+        bigint sequence_no
+        string previous_checksum_sha256
+        string checksum_sha256
         timestamptz created_at
     }
 ```
@@ -1516,5 +1529,64 @@ erDiagram
         timestamptz valid_from
         timestamptz valid_until
         string official_order_ref
+    }
+```
+
+### 3.4 Reporting & Analytics Sub-Domain (`analytics.*`)
+```mermaid
+erDiagram
+    ADMINISTRATIVE_UNITS ||--o{ REPORT_CONFIGURATIONS : "scopes"
+    ORGANIZATIONS ||--o{ REPORT_CONFIGURATIONS : "owns"
+    USERS ||--o{ REPORT_CONFIGURATIONS : "creates"
+    REPORT_CONFIGURATIONS ||--o{ REPORT_EXPORTS : "generates"
+    USERS ||--o{ REPORT_EXPORTS : "requests"
+    DISASTER_EVENTS ||--o{ SITUATION_REPORTS : "summarizes"
+    ADMINISTRATIVE_UNITS ||--o{ SITUATION_REPORTS : "scopes"
+    USERS ||--o{ SITUATION_REPORTS : "compiles"
+
+    REPORT_CONFIGURATIONS {
+        uuid id PK
+        string config_code UK
+        string title_en
+        string title_bn
+        string report_type
+        string time_granularity
+        json selected_columns
+        json filters
+        string visibility
+        uuid administrative_unit_id FK
+        uuid organization_id FK
+        uuid owner_user_id FK
+        boolean is_system
+    }
+
+    REPORT_EXPORTS {
+        uuid id PK
+        string export_no UK
+        uuid report_configuration_id FK
+        string report_type
+        string format
+        string status
+        boolean is_async
+        int total_rows
+        string file_path
+        string sha256_hash
+        uuid requested_by FK
+        timestamptz generated_at
+    }
+
+    SITUATION_REPORTS {
+        uuid id PK
+        string sitrep_no UK
+        string period_type
+        date report_date
+        uuid disaster_event_id FK
+        uuid administrative_unit_id FK
+        string status
+        json metrics_snapshot
+        json data_sources
+        json completeness_notices
+        uuid generated_by FK
+        timestamptz generated_at
     }
 ```

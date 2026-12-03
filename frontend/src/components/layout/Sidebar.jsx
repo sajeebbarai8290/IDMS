@@ -37,6 +37,15 @@ import {
   canUploadDocuments,
   canViewDocuments,
 } from '../../modules/document/utils/documentPermissions';
+import {
+  canExportAnalytics,
+  canViewAnalytics,
+  canViewSitreps,
+} from '../../modules/reporting/utils/reportingPermissions';
+import {
+  canViewAuditLogs,
+  canViewPiiAuditLogs,
+} from '../../modules/audit/utils/auditPermissions';
 
 export const Sidebar = ({ isOpen }) => {
   const { user } = useAuth();
@@ -68,6 +77,11 @@ export const Sidebar = ({ isOpen }) => {
   const showDocView = canViewDocuments(user);
   const showDocUpload = canUploadDocuments(user);
   const showDocCategories = canManageDocumentCategories(user);
+  const showReportingView = canViewAnalytics(user);
+  const showReportingExport = canExportAnalytics(user);
+  const showSitrepView = canViewSitreps(user);
+  const showAuditView = canViewAuditLogs(user);
+  const showAuditPii = canViewPiiAuditLogs(user);
 
   return (
     <aside className={`idms-sidebar ${isOpen ? 'show' : ''}`}>
@@ -510,10 +524,76 @@ export const Sidebar = ({ isOpen }) => {
           </>
         )}
 
+        {(showReportingView || showSitrepView) && (
+          <>
+            <div className="idms-sidebar-section-title">
+              {t('প্রতিবেদন ও বিশ্লেষণ (M15)', 'Reporting & Analytics (M15)')}
+            </div>
+            {showReportingView && (
+              <>
+                <NavLink to="/reports/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <i className="bi bi-bar-chart-line-fill me-2 text-success"></i>
+                  <span>{t('বিশ্লেষণ ড্যাশবোর্ড', 'Analytics Dashboard')}</span>
+                </NavLink>
+                <NavLink to="/reports/geographical" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <i className="bi bi-geo-alt-fill me-2 text-primary"></i>
+                  <span>{t('ভৌগোলিক বিশ্লেষণ', 'Geo & Heatmap')}</span>
+                </NavLink>
+                <NavLink to="/reports/time-analytics" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <i className="bi bi-calendar3-range-fill me-2 text-info"></i>
+                  <span>{t('সময়ভিত্তিক ধারা', 'Time & History')}</span>
+                </NavLink>
+                <NavLink to="/reports/builder" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                  <i className="bi bi-sliders2 me-2 text-dark"></i>
+                  <span>{t('রিপোর্ট বিল্ডার', 'Report Builder')}</span>
+                </NavLink>
+              </>
+            )}
+            {showSitrepView && (
+              <NavLink to="/reports/sitreps" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <i className="bi bi-file-earmark-medical-fill me-2 text-danger"></i>
+                <span>{t('পরিস্থিতি প্রতিবেদন (SitRep)', 'Situation Reports')}</span>
+              </NavLink>
+            )}
+            {showReportingExport && (
+              <NavLink to="/reports/exports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <i className="bi bi-file-earmark-arrow-down-fill me-2 text-success"></i>
+                <span>{t('এক্সপোর্ট কেন্দ্র', 'Export Center')}</span>
+              </NavLink>
+            )}
+          </>
+        )}
+
+        {showAuditView && (
+          <>
+            <div className="idms-sidebar-section-title">
+              {t('নিরাপত্তা ও অডিট ট্রেইল (M16)', 'Security & Audit Trail (M16)')}
+            </div>
+            <NavLink to="/audit/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <i className="bi bi-shield-lock-fill me-2 text-primary"></i>
+              <span>{t('অডিট ড্যাশবোর্ড', 'Audit Dashboard')}</span>
+            </NavLink>
+            <NavLink to="/audit/logs" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <i className="bi bi-journal-check me-2 text-info"></i>
+              <span>{t('অডিট ট্রেইল লগ', 'Audit Trail Logs')}</span>
+            </NavLink>
+            {showAuditPii && (
+              <NavLink to="/audit/pii-access" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <i className="bi bi-eye-slash-fill me-2 text-warning"></i>
+                <span>{t('ব্যক্তিগত তথ্য প্রবেশ লগ', 'PII Access Log')}</span>
+              </NavLink>
+            )}
+            <NavLink to="/audit/reports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <i className="bi bi-file-earmark-bar-graph-fill me-2 text-success"></i>
+              <span>{t('অডিট প্রতিবেদনসমূহ', 'Audit Reports')}</span>
+            </NavLink>
+          </>
+        )}
+
         <div className="idms-sidebar-section-title">অন্যান্য মডিউল (Planned)</div>
         <div className="nav-link text-muted opacity-75 d-flex justify-content-between align-items-center">
-          <span><i className="bi bi-shield-lock me-2"></i>নিরাপত্তা ও অডিট ট্রেইল</span>
-          <span className="badge bg-light text-secondary border">M16</span>
+          <span><i className="bi bi-cpu me-2"></i>এআই সিদ্ধান্ত সহায়তা</span>
+          <span className="badge bg-light text-secondary border">M17</span>
         </div>
 
         <div className="mt-4 px-3">

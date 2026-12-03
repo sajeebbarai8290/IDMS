@@ -1088,22 +1088,35 @@ Centralized electronic document metadata (e-Docs) with version pointers, classif
 
 ## 11. Schema: `audit` (Immutable Audit Trail)
 
-### 11.1 `audit.audit_logs` (Partitioned by Month)
-Central system event ledger capturing all state mutations.
+### 11.1 `audit.audit_logs` (Append-Only, Tamper-Evident Ledger)
+Central system event ledger capturing all state mutations, authentication/security events, PII decryptions, sensitive document accesses, and audit access events. Protected by Eloquent immutability guards, SHA-256 hash chaining, and PostgreSQL `BEFORE UPDATE OR DELETE` triggers.
 
 | Column Name | Data Type | Null | Default / Constraints | Indexes | Description |
 | :--- | :--- | :---: | :--- | :--- | :--- |
 | `id` | `uuid` | NO | PK | B-Tree (PK) | Log record ID |
-| `user_id` | `uuid` | YES | FK &rarr; `core.users(id)` ON DELETE SET NULL | B-Tree | Acting user (NULL for automated cron) |
-| `action_name` | `varchar(100)`| NO | | B-Tree | e.g. `VOUCHER_DISBURSED`, `ALLOCATION_SANCTIONED` |
-| `auditable_type`| `varchar(150)`| NO | | B-Tree | Mutated Eloquent model |
-| `auditable_id` | `uuid` | NO | | B-Tree | Mutated record ID |
-| `administrative_unit_id`| `uuid`| YES | FK &rarr; `core.administrative_units(id)` | B-Tree | Scope of user at moment of action |
-| `old_values` | `jsonb` | YES | | GIN | Record state before mutation |
-| `new_values` | `jsonb` | YES | | GIN | Record state after mutation |
+| `user_id` | `uuid` | YES | FK &rarr; `core.users(id)` ON DELETE SET NULL | B-Tree | Acting user (NULL for automated/unlinked events) |
+| `keycloak_sub` | `varchar(150)` | YES | | B-Tree | Keycloak subject (`sub`) identity reference |
+| `action_name` | `varchar(100)`| NO | | B-Tree | e.g. `USER_LOGIN`, `ROLE_PERMISSIONS_UPDATED`, `DOCUMENT_SENSITIVE_DOWNLOADED` |
+| `module_code` | `varchar(50)` | YES | | Composite (`module_code`, `created_at`) | Normalized IDMS module identifier (`auth`, `beneficiary`, `nid`, `relief`, `audit`, etc.) |
+| `event_type` | `varchar(50)` | YES | | Composite (`event_type`, `severity`, `created_at`) | Event classification (`AUTH`, `CREATE`, `UPDATE`, `DELETE`, `APPROVAL`, `VERIFICATION`, `PII_ACCESS`, `RELIEF_DISTRIBUTION`, `INVENTORY`, `RBAC`, `DOCUMENT_ACCESS`, `CONFIGURATION`, `AUDIT_ACCESS`, `EXPORT`, `SECURITY`, `SYSTEM`) |
+| `severity` | `varchar(20)` | NO | `'INFO'` | B-Tree | Severity level (`INFO`, `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) |
+| `auditable_type`| `varchar(150)`| NO | | B-Tree | Target Eloquent model or domain class |
+| `auditable_id` | `uuid` | YES | | B-Tree | Target record ID (nullable for system/report-level events) |
+| `administrative_unit_id`| `uuid`| YES | FK &rarr; `core.administrative_units(id)` ON DELETE SET NULL | B-Tree | Administrative scope of record/actor at time of event |
+| `organization_id` | `uuid` | YES | FK &rarr; `core.organizations(id)` ON DELETE SET NULL | Composite (`organization_id`, `created_at`) | Actor/record organization scope |
+| `old_values` | `json` | YES | | | Sanitized record state before mutation (secrets/raw NIDs redacted/masked) |
+| `new_values` | `json` | YES | | | Sanitized record state after mutation (secrets/raw NIDs redacted/masked) |
+| `changed_fields` | `json` | YES | | | Array of field names modified in the event |
+| `summary` | `text` | YES | | | Human-readable change/event summary |
+| `reason` | `text` | YES | | | Justification, override reason, or remarks where applicable |
+| `metadata` | `json` | YES | | | Request method, path, actor role/email, and structured context |
 | `ip_address` | `varchar(45)` | YES | | | IPv4 / IPv6 client address |
 | `user_agent` | `text` | YES | | | Browser / Device user agent string |
-| `created_at` | `timestamptz` | NO | Partition Key | B-Tree | Event timestamp (Partition criteria) |
+| `correlation_id` | `varchar(100)` | YES | | B-Tree | Request correlation identifier (`X-Correlation-ID`) |
+| `sequence_no` | `bigint` | YES | | B-Tree | Monotonic hash-chain sequence number |
+| `previous_checksum_sha256` | `char(64)` | YES | | | SHA-256 checksum of preceding audit entry |
+| `checksum_sha256` | `char(64)` | YES | | B-Tree | Canonical SHA-256 tamper-detection seal |
+| `created_at` | `timestamptz` | NO | | B-Tree | Event timestamp in configured `APP_TIMEZONE` (`Asia/Dhaka`, +06:00) |
 
 ---
 
@@ -1170,3 +1183,16 @@ Dynamic RBAC tables storing statutory (`is_system = true`) and configurable cust
 
 ### 14.4 `core.user_administrative_scopes`
 Organizational and temporary geographical assignments linking `user_id` to `core.administrative_units(id)` with `assignment_type` (`PRIMARY_POSTING`, `ADDITIONAL_CHARGE`, `EMERGENCY_DEPUTATION`, `INSPECTION_TAG`), `is_active`, `valid_from`, `valid_until` (auto-expiring temporary deputations), `delegated_by`, `official_order_ref`, and `notes`.
+
+---
+
+## 15. Schema: `analytics` (Module 15: Reporting & Analytics)
+
+### 15.1 `analytics.report_configurations`
+Reusable Report Builder configurations (`config_code` unique, bilingual `title_en`/`title_bn` & descriptions, `report_type` across 11 analytical domains, `time_granularity`, `selected_columns` JSON, `filters` JSON, `group_by`, `sort_by`, `sort_dir`, `chart_type`, `visibility` in `PRIVATE`/`ORGANIZATION`/`JURISDICTION`/`NATIONAL`, `administrative_unit_id` FK &rarr; `core.administrative_units(id)`, `organization_id` FK &rarr; `core.organizations(id)`, `owner_user_id` FK &rarr; `core.users(id)`, `is_system`, `is_active`, `last_run_at`, audit columns, and soft deletes).
+
+### 15.2 `analytics.report_exports`
+Queued and completed analytical export jobs and artifacts (`export_no` unique, optional `report_configuration_id` FK &rarr; `analytics.report_configurations(id)`, `report_type`, `format` in `PDF`/`XLSX`/`CSV`/`DOCX`, bilingual titles, `filters` & `selected_columns` JSON, `status` in `PENDING`/`PROCESSING`/`COMPLETED`/`FAILED`, `is_async`, `total_rows`, `storage_disk` (`reports_private`), `file_path`, `file_name`, `mime_type`, `file_size_bytes`, `sha256_hash`, `data_sources` JSON, `completeness_warnings` JSON, `methodology_notes`, `administrative_unit_id`, `organization_id`, `requested_by` FK &rarr; `core.users(id)`, `generated_at`, `expires_at`, and soft deletes).
+
+### 15.3 `analytics.situation_reports`
+Automated and historical Situation Reports (`sitrep_no` unique, `period_type` in `DAILY`/`WEEKLY`/`EVENT`/`AD_HOC`, `report_date`, optional `disaster_event_id` FK &rarr; `disaster.disaster_events(id)`, `administrative_unit_id`, `organization_id`, bilingual titles & executive summaries, `metrics_snapshot` JSON, `data_sources` JSON, `completeness_notices` JSON, `methodology_notes`, `filters` JSON, `status` in `GENERATED`/`PUBLISHED`/`ARCHIVED`, `generated_by`/`generated_at`, `published_by`/`published_at`, and soft deletes).
