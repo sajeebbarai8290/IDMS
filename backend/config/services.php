@@ -88,4 +88,12 @@ return [
         'clamav_timeout_seconds' => (int) env('CLAMAV_TIMEOUT_SECONDS', 5),
     ],
 
+    'geoserver' => [
+        'url' => env('GEOSERVER_URL', 'http://localhost:8090/geoserver'),
+        'workspace' => env('GEOSERVER_WORKSPACE', 'idms'),
+        'datastore' => env('GEOSERVER_DATASTORE', 'idms_postgis'),
+        'username' => env('GEOSERVER_ADMIN_USER'),
+        'password' => env('GEOSERVER_ADMIN_PASSWORD'),
+    ],
+
 ];

@@ -1589,4 +1589,57 @@ erDiagram
         uuid generated_by FK
         timestamptz generated_at
     }
+
+    SPATIAL_DATASET_SOURCES {
+        uuid id PK
+        string dataset_code UK
+        string publisher
+        string version
+        string crs
+        string license
+        int features_imported
+        uuid imported_by FK
+        timestamptz imported_at
+    }
+
+    SPATIAL_LAYERS {
+        uuid id PK
+        string layer_code UK
+        string geoserver_workspace
+        string geoserver_layer_name
+        string geometry_type
+        string service_mode
+        string access_level
+        string required_permission
+        boolean is_geoserver_published
+    }
+
+    SPATIAL_FEATURES {
+        uuid id PK
+        string feature_code UK
+        string feature_category
+        string geometry_type
+        uuid administrative_unit_id FK
+        uuid disaster_event_id FK
+        geometry geom
+        decimal area_sq_km
+        decimal length_km
+        string severity_level
+        string status
+        uuid created_by FK
+    }
+
+    GEOFENCES {
+        uuid id PK
+        string fence_code UK
+        string fence_type
+        string geometry_type
+        uuid administrative_unit_id FK
+        uuid disaster_event_id FK
+        geometry fence_geom
+        int radius_meters
+        decimal area_sq_km
+        boolean alert_on_entry
+        boolean is_active
+    }
 ```

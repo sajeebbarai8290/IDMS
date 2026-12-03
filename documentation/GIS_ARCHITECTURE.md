@@ -135,3 +135,12 @@ GeoServer endpoints are guarded to maintain the system's administrative data sco
    CQL_FILTER=district_code='1020' AND status='ACTIVE'
    ```
 3. **Internal Proxy for Sensitive Beneficiary Points:** Individual beneficiary household locations are **never** published as an open WFS layer. Household density is served either as aggregated choropleth heatmaps at the union level or proxied through Laravel API endpoints that verify fine-grained role permissions.
+
+---
+
+## 6. Implemented GIS Subsystem Components
+
+- **PostGIS Spatial Schema (`gis.*`):** Implemented in `backend/database/migrations/2026_12_03_000001_create_gis_subsystem_tables.php` (`gis.spatial_dataset_sources`, `gis.spatial_layers`, `gis.spatial_features`, `gis.geofences`) plus PostGIS GIST geometry columns on `core.administrative_units`, `distribution.distribution_points`, and `distribution.distribution_vouchers`.
+- **Official Boundary Provenance Pipeline:** `App\Modules\Gis\Services\BoundaryImportService` + `php artisan gis:import-boundaries` + `POST /api/v1/gis/boundaries/import` import verified BBS/LGED/HDX GeoJSON boundaries without generating synthetic polygons.
+- **Authenticated GeoServer Proxy & Provisioning:** `App\Modules\Gis\Services\GeoServerService` enforces an active published layer allowlist, blocks PII tables (`beneficiary`, `household`, `volunteer`), injects server-side `CQL_FILTER` scoping, and connects via Docker (`idms_geoserver`) + Nginx (`/geoserver/`) + `deployment/geoserver/README.md`.
+- **React OpenLayers Dashboard:** `frontend/src/modules/gis/components/OpenLayersGisMap.jsx` and `frontend/src/modules/gis/pages/GisDashboardPage.jsx` provide clustering, heatmaps, multi-geometry (`Point`/`LineString`/`Polygon`) geo-tagging, geo-fencing containment checks, BBOX/radius spatial filters, Division–Union cascading filters, bilingual map search, and JWT-authenticated `TileWMS` loading.

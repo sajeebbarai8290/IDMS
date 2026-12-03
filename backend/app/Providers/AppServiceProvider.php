@@ -5,6 +5,11 @@ namespace App\Providers;
 use App\Core\Models\AuditLog;
 use App\Core\Models\User;
 use App\Modules\Audit\Policies\AuditPolicy;
+use App\Modules\Gis\Models\Geofence;
+use App\Modules\Gis\Models\SpatialDatasetSource;
+use App\Modules\Gis\Models\SpatialFeature;
+use App\Modules\Gis\Models\SpatialLayer;
+use App\Modules\Gis\Policies\GisPolicy;
 use App\Modules\Beneficiary\Models\Household;
 use App\Modules\UserManagement\Adapters\KeycloakAdminHttpAdapter;
 use App\Modules\UserManagement\Adapters\MockKeycloakAdminAdapter;
@@ -242,5 +247,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ReportExport::class, ReportingPolicy::class);
         Gate::policy(SituationReport::class, ReportingPolicy::class);
         Gate::policy(AuditLog::class, AuditPolicy::class);
+        Gate::policy(SpatialLayer::class, GisPolicy::class);
+        Gate::policy(SpatialFeature::class, GisPolicy::class);
+        Gate::policy(Geofence::class, GisPolicy::class);
+        Gate::policy(SpatialDatasetSource::class, GisPolicy::class);
     }
 }

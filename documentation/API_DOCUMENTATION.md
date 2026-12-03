@@ -598,3 +598,26 @@ interface NidVerificationServiceInterface
 - `GET /api/v1/audit/reports/security-events` — Security Event Report (auth, access blocks, PII decryptions, sensitive document accesses, audit accesses, exports).
 - `POST /api/v1/audit/export` — Exports filtered audit logs or any of the 5 audit reports in `CSV`, `XLSX`, or `PDF` (`audit.log.export`), returning `X-Export-SHA256` and recording `AUDIT_LOG_EXPORTED`.
 
+---
+
+## 20. Centralized GIS Subsystem Endpoints (`/api/v1/gis/*`)
+
+### 20.1 Dashboard, GeoServer Config & Official Boundary Import
+- `GET /api/v1/gis/dashboard` — Scoped GIS summary KPIs (disasters, warehouses, distribution points, damage assessments, geo-tagged features, active geo-fences, boundary coverage), dataset provenance registry, accessible layer catalog, and GeoServer workspace configuration (`GisPolicy::viewAny`).
+- `GET /api/v1/gis/geoserver/status` — Live GeoServer connectivity status and authenticated OGC workspace metadata (`idms` workspace, `idms_postgis` datastore, CQL organizational filter).
+- `GET /api/v1/gis/geoserver/wms` & `GET /api/v1/gis/geoserver/wfs` — Authenticated OGC proxy endpoints enforcing Laravel RBAC, server-side `CQL_FILTER` organizational scoping, and strict `403` blocking of any beneficiary/household layer requests.
+- `POST /api/v1/gis/boundaries/import` — Official administrative boundary GeoJSON `FeatureCollection` importer (`gis.boundary.import`) matching BBS/HDX GeoCodes across `DIVISION`, `DISTRICT`, `UPAZILA`, `UNION`, syncing PostGIS `boundary_geom`, and recording `publisher`, `version`, `crs`, and `license` in `gis.spatial_dataset_sources` (audited).
+
+### 20.2 Spatial Layers, Heatmaps & Map Search
+- `GET /api/v1/gis/layers/{layerCode}/features` — Jurisdiction-scoped RFC 7946 GeoJSON `FeatureCollection` for `admin_boundaries`, `disasters`, `affected_zones`, `warehouses`, `distribution_points`, `damage_assessments`, `beneficiaries`, `spatial_features`, and `geofences`. Supports administrative cascading filters (`division_id`, `district_id`, `upazila_id`, `union_id`, `tier_level`) and spatial filters (`bbox`, `lat`/`lng`/`radius_km`, `polygon`).
+- **Beneficiary Layer Security (`beneficiaries`)**: Requires `gis.beneficiary_layer.view` or `beneficiary.household.view`; strips all names/NIDs/mobiles (`pii_redacted: true`); serves Union/Upazila aggregated density clusters ONLY for `ROLE_EXTERNAL_PARTNER`; records every access in `audit.audit_logs`.
+- `GET /api/v1/gis/heatmap?source={disasters|damage_assessments|beneficiaries}` — Weighted `[lat, lng, weight]` point matrix for OpenLayers heatmap rendering.
+- `GET /api/v1/gis/search?q=...` — Scoped map search across Bangladesh administrative units, disaster events, warehouses, distribution points, and spatial features.
+
+### 20.3 Geo-Tagging, Geo-Fencing & Spatial Analysis
+- `GET/POST /api/v1/gis/features`, `GET/PUT/PATCH/DELETE /api/v1/gis/features/{spatialFeature}` — Multi-geometry (`Point`, `LineString`, `Polygon`, `MultiLineString`, `MultiPolygon`) geo-tagging CRUD (`gis.feature.manage`), automatically calculating PostGIS BTM (`EPSG:3106`) `length_km` / `area_sq_km`, enforcing 7-tier jurisdiction scoping, and recording audit logs.
+- `GET/POST /api/v1/gis/geofences`, `DELETE /api/v1/gis/geofences/{geofence}` — Polygon & Circular buffer geofence management (`HAZARD_EXCLUSION`, `EVACUATION_MANDATORY`, `RELIEF_SERVICE_AREA`, `WAREHOUSE_BUFFER`, `DISTRIBUTION_PERIMETER`).
+- `POST /api/v1/gis/geofences/check-point` — Evaluates WGS84 coordinates against all active jurisdiction-scoped geofences and returns breach alert flags.
+- `POST /api/v1/gis/analysis/measure` — Measures point-to-point distance, polyline length (`km`/`m`), or polygon area (`km²`/`hectares`) via PostGIS `EPSG:3106` (BTM) or WGS84 geodesic fallback.
+- `GET /api/v1/gis/analysis/nearest?latitude=...&longitude=...&target={warehouses|distribution_points|disasters}` — Finds nearest scoped facilities/events sorted by distance and evaluates active containing geofences.
+

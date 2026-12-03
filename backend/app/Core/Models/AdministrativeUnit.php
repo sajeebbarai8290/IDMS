@@ -39,6 +39,11 @@ class AdministrativeUnit extends Model
         'ancestry_path',
         'latitude',
         'longitude',
+        'boundary_geojson',
+        'boundary_source',
+        'boundary_version',
+        'boundary_crs',
+        'boundary_license',
         'is_active',
     ];
 
@@ -47,6 +52,7 @@ class AdministrativeUnit extends Model
         return [
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
+            'boundary_geojson' => 'array',
             'is_active' => 'boolean',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',

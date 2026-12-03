@@ -143,6 +143,9 @@ import AuditLogDetailPage from '../modules/audit/pages/AuditLogDetailPage';
 import AuditPiiAccessPage from '../modules/audit/pages/AuditPiiAccessPage';
 import AuditReportsPage from '../modules/audit/pages/AuditReportsPage';
 
+// GIS Subsystem
+import GisDashboardPage from '../modules/gis/pages/GisDashboardPage';
+
 export const AppRoutes = () => {
   return (
     <Routes>
@@ -898,6 +901,9 @@ export const AppRoutes = () => {
       <Route path="/audit/logs/:id" element={<ProtectedRoute><MainLayout><AuditLogDetailPage /></MainLayout></ProtectedRoute>} />
       <Route path="/audit/pii-access" element={<ProtectedRoute><MainLayout><AuditPiiAccessPage /></MainLayout></ProtectedRoute>} />
       <Route path="/audit/reports" element={<ProtectedRoute><MainLayout><AuditReportsPage /></MainLayout></ProtectedRoute>} />
+
+      {/* Centralized GIS Subsystem */}
+      <Route path="/gis/dashboard" element={<ProtectedRoute><MainLayout><GisDashboardPage /></MainLayout></ProtectedRoute>} />
 
       {/* Root Redirection */}
       <Route path="/" element={<Navigate to="/dashboard" replace />} />

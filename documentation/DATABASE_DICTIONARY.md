@@ -1196,3 +1196,23 @@ Queued and completed analytical export jobs and artifacts (`export_no` unique, o
 
 ### 15.3 `analytics.situation_reports`
 Automated and historical Situation Reports (`sitrep_no` unique, `period_type` in `DAILY`/`WEEKLY`/`EVENT`/`AD_HOC`, `report_date`, optional `disaster_event_id` FK &rarr; `disaster.disaster_events(id)`, `administrative_unit_id`, `organization_id`, bilingual titles & executive summaries, `metrics_snapshot` JSON, `data_sources` JSON, `completeness_notices` JSON, `methodology_notes`, `filters` JSON, `status` in `GENERATED`/`PUBLISHED`/`ARCHIVED`, `generated_by`/`generated_at`, `published_by`/`published_at`, and soft deletes).
+
+---
+
+## 16. Schema: `gis` (Centralized GIS & Spatial Infrastructure)
+
+### 16.1 Extensions on `core.administrative_units` & `distribution.*`
+- `core.administrative_units` adds `boundary_geojson` (`jsonb`), `boundary_source`, `boundary_version`, `boundary_crs` (`EPSG:4326`), and `boundary_license` alongside PostGIS `boundary_geom` (`geometry(MultiPolygon, 4326)` with GIST index) so Division, District, Upazila, and Union polygons store official verified provenance metadata.
+- `distribution.distribution_points` and `distribution.distribution_vouchers` include PostGIS `location_geom` (`geometry(Point, 4326)` with GIST index) backfilled from WGS84 coordinates.
+
+### 16.2 `gis.spatial_dataset_sources`
+Tracks official Bangladesh geographic dataset imports (`dataset_code` unique, bilingual titles, `publisher`, `version`, `crs`, `license`, `source_url`, `tier_coverage`, `features_imported`, `notes`, `imported_by` FK &rarr; `core.users(id)`, `imported_at`). Ensures administrative boundaries are sourced strictly from official authorities (e.g., BBS/LGED/HDX COD-AB).
+
+### 16.3 `gis.spatial_layers`
+Registry of GIS layers rendered in OpenLayers and/or published in GeoServer (`layer_code` unique, `geoserver_workspace`, `geoserver_layer_name`, bilingual titles, `geometry_type`, `service_mode` in `API_GEOJSON`/`GEOSERVER_WMS`/`GEOSERVER_WFS`/`HYBRID`, `access_level` in `PUBLIC_OPEN`/`SCOPED`/`PROTECTED_PII`/`RESTRICTED_ADMIN`, `required_permission`, `default_color`, `supports_clustering`, `supports_heatmap`, `is_geoserver_published`, `style_config` JSON).
+
+### 16.4 `gis.spatial_features`
+Multi-geometry geo-tagged features (`feature_code` unique, `feature_category`, `geometry_type` across `POINT`/`LINESTRING`/`POLYGON`/`MULTILINESTRING`/`MULTIPOLYGON`, bilingual titles & `description`, `administrative_unit_id` FK &rarr; `core.administrative_units(id)`, optional `disaster_event_id` FK &rarr; `disaster.disaster_events(id)`, polymorphic `entity_type`/`entity_id`, WGS84 centroid `latitude`/`longitude`, `geometry_geojson`, `geom geometry(Geometry, 4326)` with GIST index, computed BTM `area_sq_km` & `length_km`, `severity_level`, `status`, `properties` JSON, audit columns, and soft deletes).
+
+### 16.5 `gis.geofences`
+Safety, hazard exclusion, evacuation, and operational perimeters (`fence_code` unique, bilingual names, `fence_type` in `HAZARD_EXCLUSION`/`EVACUATION_MANDATORY`/`RELIEF_SERVICE_AREA`/`WAREHOUSE_BUFFER`/`DISTRIBUTION_PERIMETER`, `geometry_type` in `POLYGON`/`MULTIPOLYGON`/`CIRCLE`, `administrative_unit_id` FK &rarr; `core.administrative_units(id)`, optional `disaster_event_id`, `center_lat`/`center_lng`/`radius_meters`, `geometry_geojson`, `fence_geom geometry(Geometry, 4326)` with GIST index, `area_sq_km`, `severity_level`, `alert_on_entry`, `alert_on_exit`, `is_active`, audit columns, and soft deletes).

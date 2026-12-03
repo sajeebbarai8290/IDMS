@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
             NotificationSeeder::class,
             DocumentSeeder::class,
             ReportingSeeder::class,
+            GisSeeder::class,
         ]);
     }
 }

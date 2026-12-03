@@ -247,6 +247,13 @@ class UserManagementSeeder extends Seeder
             ['code' => 'ai.insight.view', 'module_code' => 'ai', 'name_en' => 'View AI Decision Insights', 'name_bn' => 'এআই সিদ্ধান্ত সহায়তা দেখুন', 'action_type' => 'VIEW'],
             ['code' => 'ai.report.generate', 'module_code' => 'ai', 'name_en' => 'Generate AI Draft Reports', 'name_bn' => 'এআই খসড়া প্রতিবেদন তৈরি', 'action_type' => 'REPORT'],
             ['code' => 'ai.model.configure', 'module_code' => 'ai', 'name_en' => 'Configure AI Parameters', 'name_bn' => 'এআই মডেল কনফিগারেশন', 'action_type' => 'MANAGE'],
+
+            // GIS Subsystem
+            ['code' => 'gis.map.view', 'module_code' => 'gis', 'name_en' => 'View Integrated GIS Map', 'name_bn' => 'সমন্বিত জিআইএস মানচিত্র দেখুন', 'action_type' => 'VIEW'],
+            ['code' => 'gis.feature.manage', 'module_code' => 'gis', 'name_en' => 'Geo-tag & Manage Spatial Features', 'name_bn' => 'জিও-ট্যাগ ও স্থানিক তথ্য ব্যবস্থাপনা', 'action_type' => 'MANAGE'],
+            ['code' => 'gis.geofence.manage', 'module_code' => 'gis', 'name_en' => 'Manage Geo-Fences & Perimeters', 'name_bn' => 'জিও-ফেন্স ও সীমানা ব্যবস্থাপনা', 'action_type' => 'MANAGE'],
+            ['code' => 'gis.boundary.import', 'module_code' => 'gis', 'name_en' => 'Import Official Administrative Boundaries', 'name_bn' => 'সরকারি প্রশাসনিক সীমানা আমদানি', 'action_type' => 'MANAGE'],
+            ['code' => 'gis.beneficiary_layer.view', 'module_code' => 'gis', 'name_en' => 'View Protected Beneficiary Map Layer', 'name_bn' => 'সুরক্ষিত উপকারভোগী মানচিত্র স্তর দেখুন', 'action_type' => 'VIEW', 'is_sensitive' => true],
         ];
     }
 
@@ -571,6 +578,28 @@ class UserManagementSeeder extends Seeder
                 'role.permission.view', 'report.sitrep.view', 'report.analytics.view',
             ],
         ];
+
+        // Assign GIS baseline permissions cleanly to roles
+        foreach ($rolePermissions as $roleCode => &$codes) {
+            if ($roleCode === 'ROLE_SUPER_ADMIN') {
+                continue;
+            }
+            if (!in_array('gis.map.view', $codes, true)) {
+                $codes[] = 'gis.map.view';
+            }
+            if (in_array('beneficiary.household.view', $codes, true) && !in_array('gis.beneficiary_layer.view', $codes, true)) {
+                $codes[] = 'gis.beneficiary_layer.view';
+            }
+            if (in_array('disaster.hazard_map.manage', $codes, true) || in_array('response.operation.create', $codes, true)) {
+                $codes[] = 'gis.feature.manage';
+                $codes[] = 'gis.geofence.manage';
+            }
+            if (in_array($roleCode, ['ROLE_MINISTRY_EXECUTIVE', 'ROLE_DDM_DIRECTOR_GENERAL', 'ROLE_NEOC_DIRECTOR'], true)) {
+                $codes[] = 'gis.boundary.import';
+            }
+            $codes = array_values(array_unique($codes));
+        }
+        unset($codes);
 
         $pivotTable = DB::getDriverName() === 'pgsql' ? 'core.role_permissions' : 'role_permissions';
 

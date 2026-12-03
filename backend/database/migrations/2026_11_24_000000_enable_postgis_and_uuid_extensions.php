@@ -28,6 +28,7 @@ return new class extends Migration
                 'notification',
                 'document',
                 'audit',
+                'gis',
             ];
 
             foreach ($schemas as $schema) {
@@ -43,6 +44,7 @@ return new class extends Migration
     {
         if (DB::getDriverName() === 'pgsql') {
             $schemas = [
+                'gis',
                 'audit',
                 'document',
                 'notification',

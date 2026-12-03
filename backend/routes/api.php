@@ -6,6 +6,12 @@ use App\Core\Http\Controllers\Api\V1\HealthController;
 use App\Modules\Audit\Controllers\Api\V1\AuditDashboardController;
 use App\Modules\Audit\Controllers\Api\V1\AuditLogController;
 use App\Modules\Audit\Controllers\Api\V1\AuditReportController;
+use App\Modules\Gis\Controllers\Api\V1\GeoServerProxyController;
+use App\Modules\Gis\Controllers\Api\V1\GisAnalysisController;
+use App\Modules\Gis\Controllers\Api\V1\GisDashboardController;
+use App\Modules\Gis\Controllers\Api\V1\GisFeatureController;
+use App\Modules\Gis\Controllers\Api\V1\GisGeofenceController;
+use App\Modules\Gis\Controllers\Api\V1\GisLayerController;
 use App\Modules\Beneficiary\Controllers\Api\V1\BeneficiaryDashboardController;
 use App\Modules\Beneficiary\Controllers\Api\V1\DuplicateDetectionController;
 use App\Modules\Beneficiary\Controllers\Api\V1\EligibilityController;
@@ -655,6 +661,39 @@ Route::prefix('v1')->group(function () {
             Route::get('/reports/approval-history', [AuditReportController::class, 'approvalHistory'])->name('api.v1.audit.reports.approval_history');
             Route::get('/reports/security-events', [AuditReportController::class, 'securityEvents'])->name('api.v1.audit.reports.security_events');
             Route::post('/export', [AuditReportController::class, 'export'])->name('api.v1.audit.export');
+        });
+
+        // 19. Centralized GIS Subsystem (PostGIS + GeoServer + OpenLayers)
+        Route::prefix('gis')->group(function () {
+            Route::get('/dashboard', [GisDashboardController::class, 'summary'])->name('api.v1.gis.dashboard');
+            Route::get('/geoserver/status', [GisDashboardController::class, 'status'])->name('api.v1.gis.geoserver.status');
+            Route::get('/geoserver/wms', [GeoServerProxyController::class, 'wms'])->name('api.v1.gis.geoserver.wms');
+            Route::get('/geoserver/wfs', [GeoServerProxyController::class, 'wfs'])->name('api.v1.gis.geoserver.wfs');
+
+            Route::post('/boundaries/import', [GisDashboardController::class, 'importBoundaries'])->name('api.v1.gis.boundaries.import');
+            Route::get('/boundaries/history', [GisDashboardController::class, 'boundaryHistory'])->name('api.v1.gis.boundaries.history');
+
+            Route::get('/layers/{layerCode}/features', [GisLayerController::class, 'features'])->name('api.v1.gis.layers.features');
+            Route::get('/heatmap', [GisLayerController::class, 'heatmap'])->name('api.v1.gis.heatmap');
+            Route::get('/search', [GisLayerController::class, 'search'])->name('api.v1.gis.search');
+
+            Route::get('/analytics/administrative-summary', [GisAnalysisController::class, 'administrativeSummary'])->name('api.v1.gis.analytics.administrative_summary');
+            Route::get('/analytics/beneficiary-density', [GisAnalysisController::class, 'beneficiaryDensity'])->name('api.v1.gis.analytics.beneficiary_density');
+            Route::get('/analysis/warehouse-disaster-distances', [GisAnalysisController::class, 'warehouseDisasterDistances'])->name('api.v1.gis.analysis.warehouse_disaster_distances');
+            Route::post('/analysis/intersections', [GisAnalysisController::class, 'intersections'])->name('api.v1.gis.analysis.intersections');
+            Route::post('/analysis/measure', [GisAnalysisController::class, 'measure'])->name('api.v1.gis.analysis.measure');
+            Route::get('/analysis/nearest', [GisAnalysisController::class, 'nearest'])->name('api.v1.gis.analysis.nearest');
+
+            Route::get('/features', [GisFeatureController::class, 'index'])->name('api.v1.gis.features.index');
+            Route::post('/features', [GisFeatureController::class, 'store'])->name('api.v1.gis.features.store');
+            Route::get('/features/{spatialFeature}', [GisFeatureController::class, 'show'])->whereUuid('spatialFeature')->name('api.v1.gis.features.show');
+            Route::match(['put', 'patch'], '/features/{spatialFeature}', [GisFeatureController::class, 'update'])->whereUuid('spatialFeature')->name('api.v1.gis.features.update');
+            Route::delete('/features/{spatialFeature}', [GisFeatureController::class, 'destroy'])->whereUuid('spatialFeature')->name('api.v1.gis.features.destroy');
+
+            Route::get('/geofences', [GisGeofenceController::class, 'index'])->name('api.v1.gis.geofences.index');
+            Route::post('/geofences', [GisGeofenceController::class, 'store'])->name('api.v1.gis.geofences.store');
+            Route::post('/geofences/check-point', [GisGeofenceController::class, 'checkPoint'])->name('api.v1.gis.geofences.check_point');
+            Route::delete('/geofences/{geofence}', [GisGeofenceController::class, 'destroy'])->whereUuid('geofence')->name('api.v1.gis.geofences.destroy');
         });
 
         // Administrative Overview Scenarios

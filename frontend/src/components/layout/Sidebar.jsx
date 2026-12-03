@@ -46,6 +46,7 @@ import {
   canViewAuditLogs,
   canViewPiiAuditLogs,
 } from '../../modules/audit/utils/auditPermissions';
+import { canViewGisMap } from '../../modules/gis/utils/gisPermissions';
 
 export const Sidebar = ({ isOpen }) => {
   const { user } = useAuth();
@@ -82,6 +83,7 @@ export const Sidebar = ({ isOpen }) => {
   const showSitrepView = canViewSitreps(user);
   const showAuditView = canViewAuditLogs(user);
   const showAuditPii = canViewPiiAuditLogs(user);
+  const showGisMap = canViewGisMap(user);
 
   return (
     <aside className={`idms-sidebar ${isOpen ? 'show' : ''}`}>
@@ -586,6 +588,18 @@ export const Sidebar = ({ isOpen }) => {
             <NavLink to="/audit/reports" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
               <i className="bi bi-file-earmark-bar-graph-fill me-2 text-success"></i>
               <span>{t('অডিট প্রতিবেদনসমূহ', 'Audit Reports')}</span>
+            </NavLink>
+          </>
+        )}
+
+        {showGisMap && (
+          <>
+            <div className="idms-sidebar-section-title">
+              {t('জিআইএস ও মানচিত্র সেবা (GIS)', 'GIS & Spatial Mapping')}
+            </div>
+            <NavLink to="/gis/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <i className="bi bi-globe-asia-australia me-2 text-primary"></i>
+              <span>{t('সমন্বিত জিআইএস মানচিত্র', 'Integrated GIS Map')}</span>
             </NavLink>
           </>
         )}
