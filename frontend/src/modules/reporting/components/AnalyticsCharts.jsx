@@ -174,3 +174,137 @@ export const ReportMetadataBar = ({ metadata }) => {
     </div>
   );
 };
+
+export const KpiMetricCard = ({
+  title,
+  value,
+  subValue = '',
+  subtitle = '',
+  icon = 'bi-bar-chart',
+  tone = 'primary',
+}) => (
+  <div className={`card border-0 shadow-sm h-100 border-start border-4 border-${tone}`}>
+    <div className="card-body py-3">
+      <div className="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div className="small text-muted fw-semibold">{title}</div>
+          <div className={`fs-4 fw-bold text-${tone} my-1`}>
+            {value}
+            {subValue && <span className="fs-6 text-muted fw-normal ms-1">{subValue}</span>}
+          </div>
+          {subtitle && <div className="text-muted" style={{ fontSize: '0.78rem' }}>{subtitle}</div>}
+        </div>
+        <div className={`p-2 rounded-circle bg-${tone} bg-opacity-10 text-${tone}`}>
+          <i className={`bi ${icon} fs-5`}></i>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+export const DonutBreakdownChart = ({ segments = [], centerLabel = '', centerValue = '' }) => {
+  const { t } = useLanguage();
+  const valid = (segments || []).filter((s) => Number(s.value || 0) > 0);
+  const total = valid.reduce((acc, s) => acc + Number(s.value || 0), 0);
+
+  if (total === 0) {
+    return <div className="text-muted small py-3 text-center">{t('বণ্টন তথ্য উপলব্ধ নেই।', 'No breakdown data available.')}</div>;
+  }
+
+  const radius = 44;
+  const circumference = 2 * Math.PI * radius;
+  let cumulative = 0;
+
+  return (
+    <div className="d-flex flex-column flex-sm-row align-items-center gap-3">
+      <div className="position-relative" style={{ width: '124px', height: '124px', flexShrink: 0 }}>
+        <svg viewBox="0 0 120 120" className="w-100 h-100">
+          <circle cx="60" cy="60" r={radius} fill="none" stroke="#e9ecef" strokeWidth="14" />
+          {valid.map((seg, idx) => {
+            const val = Number(seg.value || 0);
+            const len = (val / total) * circumference;
+            const offset = -cumulative;
+            cumulative += len;
+            return (
+              <circle
+                key={seg.label || idx}
+                cx="60"
+                cy="60"
+                r={radius}
+                fill="none"
+                stroke={seg.color || '#006a4e'}
+                strokeWidth="14"
+                strokeDasharray={`${len} ${circumference - len}`}
+                strokeDashoffset={offset}
+                transform="rotate(-90 60 60)"
+              >
+                <title>{`${seg.label}: ${val.toLocaleString('en-US')}`}</title>
+              </circle>
+            );
+          })}
+        </svg>
+        {(centerValue !== '' || centerLabel !== '') && (
+          <div className="position-absolute top-50 start-50 translate-middle text-center">
+            <div className="fw-bold small lh-1">{centerValue}</div>
+            {centerLabel && <div className="text-muted" style={{ fontSize: '0.65rem' }}>{centerLabel}</div>}
+          </div>
+        )}
+      </div>
+
+      <div className="flex-grow-1 w-100 d-flex flex-column gap-1 small">
+        {segments.map((seg, idx) => {
+          const val = Number(seg.value || 0);
+          const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+          return (
+            <div key={seg.label || idx} className="d-flex justify-content-between align-items-center">
+              <span className="d-inline-flex align-items-center gap-2 text-truncate">
+                <span
+                  className="d-inline-block rounded-circle"
+                  style={{ width: '10px', height: '10px', backgroundColor: seg.color || '#006a4e', flexShrink: 0 }}
+                />
+                <span>{seg.label}</span>
+              </span>
+              <span className="fw-semibold text-nowrap">
+                {val.toLocaleString('en-US')} <span className="text-muted fw-normal">({pct}%)</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export const PaginationBar = ({ pagination, onPageChange }) => {
+  const { t } = useLanguage();
+  if (!pagination || pagination.last_page <= 1) return null;
+
+  return (
+    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top bg-light small">
+      <span className="text-muted">
+        {t('মোট রেকর্ড:', 'Total:')} <strong>{Number(pagination.total || 0).toLocaleString('en-US')}</strong>
+      </span>
+      <div className="btn-group btn-group-sm">
+        <button
+          type="button"
+          className="btn btn-outline-secondary"
+          disabled={pagination.current_page <= 1}
+          onClick={() => onPageChange(pagination.current_page - 1)}
+        >
+          {t('পূর্ববর্তী', 'Prev')}
+        </button>
+        <span className="btn btn-light disabled">
+          {pagination.current_page} / {pagination.last_page}
+        </span>
+        <button
+          type="button"
+          className="btn btn-outline-secondary"
+          disabled={pagination.current_page >= pagination.last_page}
+          onClick={() => onPageChange(pagination.current_page + 1)}
+        >
+          {t('পরবর্তী', 'Next')}
+        </button>
+      </div>
+    </div>
+  );
+};

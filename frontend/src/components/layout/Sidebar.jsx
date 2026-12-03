@@ -47,6 +47,11 @@ import {
   canViewPiiAuditLogs,
 } from '../../modules/audit/utils/auditPermissions';
 import { canViewGisMap } from '../../modules/gis/utils/gisPermissions';
+import {
+  canConfigureAiModel,
+  canGenerateAiReports,
+  canViewAiInsights,
+} from '../../modules/ai/utils/aiPermissions';
 
 const STORAGE_KEY = 'idms_sidebar_expanded_groups';
 
@@ -88,6 +93,9 @@ export const Sidebar = ({ isOpen, isCollapsed, onNavigate }) => {
   const showAuditView = canViewAuditLogs(user);
   const showAuditPii = canViewPiiAuditLogs(user);
   const showGisMap = canViewGisMap(user);
+  const showAiView = canViewAiInsights(user);
+  const showAiReport = canGenerateAiReports(user);
+  const showAiConfig = canConfigureAiModel(user);
 
   const sections = useMemo(() => {
     const list = [
@@ -390,16 +398,21 @@ export const Sidebar = ({ isOpen, isCollapsed, onNavigate }) => {
         ],
       },
       {
-        id: 'planned',
-        title: t('অন্যান্য মডিউল (Planned)', 'Other Modules (Planned)'),
-        prefixes: [],
+        id: 'm17',
+        visible: showAiView || showAiReport || showAiConfig,
+        title: t('এআই সিদ্ধান্ত সহায়তা (M17)', 'AI Decision Support (M17)'),
+        prefixes: ['/ai'],
         items: [
-          {
-            disabled: true,
-            icon: 'bi-cpu',
-            label: t('এআই সিদ্ধান্ত সহায়তা', 'AI Decision Support'),
-            badge: 'M17',
-          },
+          ...(showAiView
+            ? [
+                { to: '/ai/dashboard', icon: 'bi-cpu-fill text-primary', label: t('এআই সিদ্ধান্ত ড্যাশবোর্ড', 'Decision-Support Dashboard') },
+                { to: '/ai/assistant', icon: 'bi-chat-dots-fill text-info', label: t('এআই অনুসন্ধান সহকারী', 'NL Search Assistant') },
+                { to: '/ai/reports', icon: 'bi-file-earmark-richtext-fill text-success', label: t('এআই খসড়া প্রতিবেদন', 'AI Reports & Review') },
+              ]
+            : []),
+          ...(showAiConfig
+            ? [{ to: '/ai/governance', icon: 'bi-sliders text-danger', label: t('এআই গভর্নেন্স ও নীতি', 'AI Governance & Policy') }]
+            : []),
         ],
       },
     ];
@@ -439,6 +452,9 @@ export const Sidebar = ({ isOpen, isCollapsed, onNavigate }) => {
     showAuditView,
     showAuditPii,
     showGisMap,
+    showAiView,
+    showAiReport,
+    showAiConfig,
   ]);
 
   const activeSectionIds = useMemo(

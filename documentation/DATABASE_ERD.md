@@ -1642,4 +1642,98 @@ erDiagram
         boolean alert_on_entry
         boolean is_active
     }
+
+    %% ARTIFICIAL INTELLIGENCE FEATURES (MODULE 17)
+    USERS ||--o{ AI_CONFIGURATIONS : "updates_ai_policy"
+    USERS ||--o{ AI_GENERATED_REPORTS : "generates_advisory_report"
+    USERS ||--o{ AI_GENERATED_REPORTS : "reviews_or_approves_report"
+    ADMINISTRATIVE_UNITS ||--o{ AI_GENERATED_REPORTS : "scoped_ai_report"
+    ORGANIZATIONS ||--o{ AI_GENERATED_REPORTS : "org_ai_report"
+    USERS ||--o{ AI_QUERY_LOGS : "asks_nl_query"
+    ADMINISTRATIVE_UNITS ||--o{ AI_QUERY_LOGS : "scoped_nl_query"
+    USERS ||--o{ AI_DECISION_SNAPSHOTS : "acknowledges_forecast"
+    ADMINISTRATIVE_UNITS ||--o{ AI_DECISION_SNAPSHOTS : "scoped_forecast"
+
+    AI_CONFIGURATIONS {
+        uuid id PK
+        string config_key UK
+        boolean is_enabled
+        string active_provider
+        string active_model_name
+        string active_model_version
+        boolean require_human_approval
+        string data_residency_policy
+        boolean allow_external_provider
+        boolean pii_masking_strict
+        boolean prompt_injection_guard
+        uuid updated_by FK
+    }
+
+    AI_GENERATED_REPORTS {
+        uuid id PK
+        string report_no UK
+        string report_type
+        string language
+        string status
+        decimal confidence_score
+        string provider_name
+        string model_name
+        string model_version
+        uuid administrative_unit_id FK
+        uuid organization_id FK
+        uuid generated_by FK
+        uuid reviewed_by FK
+        uuid approved_by FK
+        timestamptz generated_at
+        timestamptz approved_at
+    }
+
+    AI_QUERY_LOGS {
+        uuid id PK
+        string query_code UK
+        uuid user_id FK
+        uuid administrative_unit_id FK
+        uuid organization_id FK
+        text sanitized_question
+        string detected_language
+        string intent_code
+        string execution_status
+        string controlled_tool_name
+        decimal confidence_score
+        int pii_masked_count
+        int latency_ms
+        timestamptz created_at
+    }
+
+    AI_DECISION_SNAPSHOTS {
+        uuid id PK
+        string snapshot_no UK
+        string category
+        string severity
+        string advisory_status
+        string review_status
+        decimal confidence_score
+        string provider_name
+        string model_version
+        uuid administrative_unit_id FK
+        uuid generated_by FK
+        uuid reviewed_by FK
+    }
 ```
+
+
+---
+
+## 17. Schema: `ai` (Module 17: Artificial Intelligence Features)
+
+### 17.1 `ai.ai_configurations`
+Global AI governance policy and provider configuration (`config_key` unique `GLOBAL_AI_POLICY`, `is_enabled` master kill-switch, feature toggles `enable_report_generation`, `enable_predictive_analytics`, `enable_nl_search`, `active_provider` in `sovereign_local`/`gov_llm_gateway`/`external_approved`, `active_model_name`, `active_model_version`, `require_human_approval` invariant, `max_query_length`, `rate_limit_per_minute`, `data_residency_policy`, `allow_external_provider`, `pii_masking_strict`, `prompt_injection_guard`, `updated_by` FK &rarr; `core.users(id)`).
+
+### 17.2 `ai.ai_generated_reports`
+AI-assisted bilingual draft reports and mandatory 4-eye governance records (`report_no` unique, `report_type` across `DISASTER_SUMMARY`/`BENEFICIARY_STATISTICS`/`RELIEF_DISTRIBUTION`/`DAMAGE_ASSESSMENT`/`PROJECT_PROGRESS`/`EXECUTIVE_MANAGEMENT`, `language` in `EN`/`BN`/`BILINGUAL`, bilingual titles/summaries, `sections_json`, `status` in `QUEUED`/`PROCESSING`/`DRAFT_ADVISORY`/`UNDER_REVIEW`/`APPROVED_FOR_OFFICIAL_USE`/`REJECTED`/`FAILED`, explicit `advisory_disclaimer_en`/`bn`, `reporting_period_from`/`to`, `data_sources_json`, `assumptions_json`, `limitations_json`, `actual_vs_estimate_json`, `confidence_score`, `uncertainty_note_en`/`bn`, `provider_name`, `model_name`, `model_version`, `is_async`, `administrative_unit_id`, `organization_id`, `generated_by`, `reviewed_by`, `approved_by` enforcing `generated_by !== approved_by`, and soft deletes).
+
+### 17.3 `ai.ai_query_logs`
+Auditable natural language search & controlled query execution log (`query_code` unique, `user_id` FK &rarr; `core.users(id)`, `administrative_unit_id`, `organization_id`, PII-masked `sanitized_question`, `detected_language`, `intent_code`, `execution_status` in `COMPLETED`/`BLOCKED_POLICY`/`BLOCKED_INJECTION`/`PROVIDER_ERROR`/`DISABLED`, `controlled_tool_name`, `applied_scope_json`, bilingual `result_summary_en`/`bn`, `result_payload_json`, `data_sources_json`, `limitations_json`, `confidence_score`, `provider_name`, `model_version`, `latency_ms`, `pii_masked_count`, `security_flags_json`).
+
+### 17.4 `ai.ai_decision_snapshots`
+Persisted predictive risk & forecast snapshots with officer acknowledgement lifecycle (`snapshot_no` unique, `category` across `DISASTER_RISK`/`POPULATION_ESTIMATE`/`RELIEF_DEMAND`/`RESOURCE_FORECAST`/`INVENTORY_SHORTAGE`/`PROJECT_DELAY_RISK`/`DATA_QUALITY`, `severity`, `advisory_status` = `DRAFT_ADVISORY`, `review_status` in `PENDING_REVIEW`/`ACKNOWLEDGED`/`ACTION_PLANNED`/`DISMISSED`, `actual_basis_json`, `forecast_metrics_json`, `confidence_score`, `data_sources_json`, `assumptions_json`, `limitations_json`, `provider_name`, `model_version`, `administrative_unit_id`, `organization_id`, `generated_by`, `reviewed_by`, `reviewed_at`, `review_notes`).

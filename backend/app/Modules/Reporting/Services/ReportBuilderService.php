@@ -809,4 +809,25 @@ class ReportBuilderService
 
         return [$rows, ['response.response_operations'], [], 'Emergency response operations scoped to actor jurisdiction and organization.'];
     }
+
+    /**
+     * Lightweight row-count estimator used to auto-queue heavy exports asynchronously.
+     */
+    public function estimateRowCount(User $actor, string $reportType, array $filters = []): int
+    {
+        $context = $this->scopeFilter->resolveContext($actor, $filters);
+
+        return match (strtoupper($reportType)) {
+            ReportConfiguration::REPORT_TYPE_EXECUTIVE_SUMMARY => 9,
+            ReportConfiguration::REPORT_TYPE_DISASTER_IMPACT => $this->aggregationService->scopedDisastersQuery($context)->count(),
+            ReportConfiguration::REPORT_TYPE_BENEFICIARY_VULNERABILITY => $this->aggregationService->scopedHouseholdsQuery($context)->count(),
+            ReportConfiguration::REPORT_TYPE_RELIEF_DISTRIBUTION => $this->aggregationService->scopedAllocationsQuery($context)->count(),
+            ReportConfiguration::REPORT_TYPE_DAMAGE_ASSESSMENT => $this->aggregationService->scopedDamageQuery($context)->count(),
+            ReportConfiguration::REPORT_TYPE_PROJECT_PROGRESS => $this->aggregationService->scopedProjectsQuery($context)->count(),
+            ReportConfiguration::REPORT_TYPE_RESPONSE_OPERATIONS => $this->aggregationService->scopedResponseOperationsQuery($context)->count(),
+            ReportConfiguration::REPORT_TYPE_VOLUNTEER_OPERATIONS => $this->aggregationService->scopedVolunteersQuery($context)->count(),
+            ReportConfiguration::REPORT_TYPE_RESOURCE_ASSET => $this->scopeFilter->applyAdminUnitScope(ResourceAsset::query()->where('is_active', true), $context)->count(),
+            default => 0,
+        };
+    }
 }

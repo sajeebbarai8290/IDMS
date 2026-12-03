@@ -97,4 +97,21 @@ return [
         'password' => env('GEOSERVER_ADMIN_PASSWORD'),
     ],
 
+    'ai' => [
+        'enabled' => (bool) env('AI_FEATURES_ENABLED', true),
+        'provider' => env('AI_PROVIDER_DRIVER', 'sovereign_local'), // 'sovereign_local' | 'gov_llm_gateway' | 'external_approved'
+        'model_name' => env('AI_MODEL_NAME', 'idms-sovereign-advisory-v2'),
+        'model_version' => env('AI_MODEL_VERSION', '2.0.0'),
+        'gov_gateway_url' => env('AI_GOV_GATEWAY_URL'),
+        'gov_gateway_token' => env('AI_GOV_GATEWAY_TOKEN'),
+        'external_endpoint' => env('AI_EXTERNAL_ENDPOINT'),
+        'external_api_key' => env('AI_EXTERNAL_API_KEY'),
+        'external_authorized' => (bool) env('AI_EXTERNAL_AUTHORIZED', false),
+        'timeout_seconds' => (int) env('AI_TIMEOUT_SECONDS', 8),
+        'max_retries' => (int) env('AI_MAX_RETRIES', 2),
+        'retry_delay_ms' => (int) env('AI_RETRY_DELAY_MS', 200),
+        'rate_limit_per_minute' => (int) env('AI_RATE_LIMIT_PER_MINUTE', 30),
+        'queue_name' => env('AI_QUEUE_NAME', 'ai-analytics'),
+    ],
+
 ];

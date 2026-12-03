@@ -12,6 +12,8 @@ use App\Modules\Disaster\Models\DisasterCategory;
 use App\Modules\Disaster\Models\DisasterEvent;
 use App\Modules\Disaster\Models\DisasterImpact;
 use App\Modules\Disaster\Models\DisasterLocation;
+use App\Modules\NidVerification\Models\NidVerification;
+use App\Modules\Notification\Models\Alert;
 use App\Modules\Project\Models\Project;
 use App\Modules\Project\Models\ProjectCategory;
 use App\Modules\Relief\Models\DistributionPoint;
@@ -852,5 +854,246 @@ class ReportingModuleTest extends TestCase
         $this->withHeader('Authorization', "Bearer {$ownerToken}")
             ->deleteJson("/api/v1/reports/configurations/{$cfgId}")
             ->assertStatus(200);
+    }
+
+    public function test_central_dashboard_role_based_personas_and_12_operational_dimensions(): void
+    {
+        $hhKhulna = Household::where('household_code', 'HH-KHL-001')->firstOrFail();
+
+        NidVerification::create([
+            'household_id' => $hhKhulna->id,
+            'administrative_unit_id' => $this->dacopeUpazila->id,
+            'nid_hash' => hash('sha256', '1990123456789'),
+            'nid_masked' => '1990********89',
+            'submitted_name_en' => 'Rahim Uddin',
+            'verification_status' => NidVerification::STATUS_VERIFIED,
+            'verification_reference' => 'NID-REF-001',
+            'provider_code' => 'MOCK_NID_GATEWAY',
+            'is_mock' => true,
+            'attempt_count' => 1,
+        ]);
+
+        NidVerification::create([
+            'household_id' => $hhKhulna->id,
+            'administrative_unit_id' => $this->dacopeUpazila->id,
+            'nid_hash' => hash('sha256', '1992123456789'),
+            'nid_masked' => '1992********89',
+            'submitted_name_en' => 'Pending Member',
+            'verification_status' => NidVerification::STATUS_MANUAL_REVIEW_REQUIRED,
+            'verification_reference' => 'NID-REF-002',
+            'provider_code' => 'MOCK_NID_GATEWAY',
+            'is_mock' => true,
+            'attempt_count' => 1,
+        ]);
+
+        Alert::create([
+            'alert_no' => 'ALT-TEST-001',
+            'category' => 'DISASTER',
+            'severity' => 'CRITICAL',
+            'status' => Alert::STATUS_ACTIVE,
+            'title_bn' => 'সতর্কবার্তা',
+            'title_en' => 'Cyclone Buffer Alert',
+            'message_bn' => 'খুলনা অঞ্চলে জরুরি প্রস্তুতি',
+            'message_en' => 'Emergency readiness alert in Khulna',
+            'source_module' => 'DISASTER',
+            'administrative_unit_id' => $this->khulnaDistrict->id,
+            'idempotency_key' => (string) Str::uuid(),
+            'triggered_at' => now(),
+        ]);
+
+        $khulnaDivision = AdministrativeUnit::where('tier_level', 'DIVISION')->where('code', '40')->firstOrFail();
+        $chalnaUnion = AdministrativeUnit::where('tier_level', 'UNION')->where('code', '35')->firstOrFail();
+
+        // 1. Ministry Administrator -> NATIONAL / DIVISION breakdown
+        $ministryToken = $this->createToken([
+            'roles' => ['ROLE_MINISTRY_EXECUTIVE'],
+        ]);
+        $minRes = $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->getJson('/api/v1/reports/central-dashboard');
+        $minRes->assertStatus(200)
+            ->assertJsonPath('data.role_profile.persona', 'MINISTRY_ADMIN')
+            ->assertJsonPath('data.subordinate_breakdown.tier_level', 'DIVISION')
+            ->assertJsonPath('data.kpis.total_disasters', 2)
+            ->assertJsonPath('data.kpis.active_disasters', 2)
+            ->assertJsonPath('data.kpis.affected_population', 15000)
+            ->assertJsonPath('data.kpis.nid_total_requests', 2)
+            ->assertJsonPath('data.kpis.nid_verified_total', 1)
+            ->assertJsonPath('data.kpis.nid_verification_rate_pct', 50)
+            ->assertJsonPath('data.realtime_indicators.indicators.active_system_alerts', 1)
+            ->assertJsonPath('data.ai_insights.governance.autonomous_decision_allowed', false)
+            ->assertJsonPath('data.ai_insights.governance.advisory_status', 'DRAFT_ADVISORY')
+            ->assertJsonStructure([
+                'data' => [
+                    'role_profile',
+                    'kpis',
+                    'modules' => ['disaster', 'beneficiary', 'nid', 'relief', 'damage', 'resource', 'warehouse', 'volunteer', 'project', 'response'],
+                    'subordinate_breakdown' => ['tier_level', 'rows', 'totals'],
+                    'gis_summary' => ['heatmap_points', 'disaster_markers', 'warehouse_markers'],
+                    'realtime_indicators' => ['checked_at', 'database_status', 'indicators', 'recent_alerts'],
+                    'ai_insights' => ['model_version', 'governance', 'insights'],
+                    'role_focus_panels',
+                ],
+            ]);
+
+        // 2. Divisional Officer -> DIVISIONAL_OFFICER / DISTRICT breakdown
+        $divToken = $this->createToken([
+            'preferred_username' => 'div_khulna',
+            'email' => 'div.khulna@modmr.gov.bd',
+            'roles' => ['ROLE_DIVISIONAL_COMMISSIONER'],
+            'administrative_profile' => [
+                'tier_level' => 'DIVISION',
+                'scope_id' => $khulnaDivision->id,
+                'ancestry_path' => $khulnaDivision->ancestry_path,
+            ],
+        ]);
+        $this->withHeader('Authorization', "Bearer {$divToken}")
+            ->getJson('/api/v1/reports/central-dashboard')
+            ->assertStatus(200)
+            ->assertJsonPath('data.role_profile.persona', 'DIVISIONAL_OFFICER')
+            ->assertJsonPath('data.subordinate_breakdown.tier_level', 'DISTRICT');
+
+        // 3. District Officer -> DISTRICT_OFFICER / UPAZILA breakdown
+        $distToken = $this->createToken([
+            'preferred_username' => 'drro_khulna_dash',
+            'email' => 'drro.dash@modmr.gov.bd',
+            'roles' => ['ROLE_DRRO'],
+            'administrative_profile' => [
+                'tier_level' => 'DISTRICT',
+                'scope_id' => $this->khulnaDistrict->id,
+                'ancestry_path' => $this->khulnaDistrict->ancestry_path,
+            ],
+        ]);
+        $this->withHeader('Authorization', "Bearer {$distToken}")
+            ->getJson('/api/v1/reports/central-dashboard')
+            ->assertStatus(200)
+            ->assertJsonPath('data.role_profile.persona', 'DISTRICT_OFFICER')
+            ->assertJsonPath('data.subordinate_breakdown.tier_level', 'UPAZILA');
+
+        // 4. Upazila Officer -> UPAZILA_OFFICER / UNION breakdown
+        $upzToken = $this->createToken([
+            'preferred_username' => 'uno_dacope_dash',
+            'email' => 'uno.dash@modmr.gov.bd',
+            'roles' => ['ROLE_UNO'],
+            'administrative_profile' => [
+                'tier_level' => 'UPAZILA',
+                'scope_id' => $this->dacopeUpazila->id,
+                'ancestry_path' => $this->dacopeUpazila->ancestry_path,
+            ],
+        ]);
+        $this->withHeader('Authorization', "Bearer {$upzToken}")
+            ->getJson('/api/v1/reports/central-dashboard')
+            ->assertStatus(200)
+            ->assertJsonPath('data.role_profile.persona', 'UPAZILA_OFFICER')
+            ->assertJsonPath('data.subordinate_breakdown.tier_level', 'UNION');
+
+        // 5. Field Officer -> FIELD_OFFICER / UNION breakdown
+        $fieldToken = $this->createToken([
+            'preferred_username' => 'field_chalna',
+            'email' => 'field.chalna@modmr.gov.bd',
+            'roles' => ['ROLE_FIELD_ENUMERATOR'],
+            'administrative_profile' => [
+                'tier_level' => 'UNION',
+                'scope_id' => $chalnaUnion->id,
+                'ancestry_path' => $chalnaUnion->ancestry_path,
+            ],
+        ]);
+        $this->withHeader('Authorization', "Bearer {$fieldToken}")
+            ->getJson('/api/v1/reports/central-dashboard')
+            ->assertStatus(200)
+            ->assertJsonPath('data.role_profile.persona', 'FIELD_OFFICER')
+            ->assertJsonPath('data.kpis.total_households', 0);
+    }
+
+    public function test_cascading_geographical_and_status_filters_and_ai_nl_query_with_audit_logs(): void
+    {
+        $khulnaDivision = AdministrativeUnit::where('tier_level', 'DIVISION')->where('code', '40')->firstOrFail();
+        $barishalDivision = AdministrativeUnit::where('tier_level', 'DIVISION')->where('code', '10')->firstOrFail();
+
+        $ministryToken = $this->createToken();
+
+        // Filter by division_id (Khulna), beneficiary_status=APPROVED, relief_status=DISPATCHED, project_status=ONGOING
+        $filteredRes = $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->getJson('/api/v1/reports/central-dashboard?' . http_build_query([
+                'division_id' => $khulnaDivision->id,
+                'beneficiary_status' => 'APPROVED',
+                'relief_status' => 'DISPATCHED',
+                'project_status' => 'ONGOING',
+            ]));
+
+        $filteredRes->assertStatus(200)
+            ->assertJsonPath('data.kpis.total_households', 1)
+            ->assertJsonPath('data.kpis.approved_households', 1)
+            ->assertJsonPath('data.kpis.ongoing_projects', 1);
+
+        // Beneficiary status filter DRAFT returns 0 in Khulna division
+        $draftRes = $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->getJson('/api/v1/reports/central-dashboard?' . http_build_query([
+                'division_id' => $khulnaDivision->id,
+                'beneficiary_status' => 'DRAFT',
+            ]));
+        $draftRes->assertStatus(200)
+            ->assertJsonPath('data.kpis.total_households', 0);
+
+        // District officer attempting to pass out-of-scope division_id is blocked (403)
+        $khulnaDrroToken = $this->createToken([
+            'preferred_username' => 'drro_scope_guard',
+            'email' => 'drro.guard@modmr.gov.bd',
+            'roles' => ['ROLE_DRRO'],
+            'administrative_profile' => [
+                'tier_level' => 'DISTRICT',
+                'scope_id' => $this->khulnaDistrict->id,
+                'ancestry_path' => $this->khulnaDistrict->ancestry_path,
+            ],
+        ]);
+        $this->withHeader('Authorization', "Bearer {$khulnaDrroToken}")
+            ->getJson('/api/v1/reports/central-dashboard?division_id=' . $barishalDivision->id)
+            ->assertStatus(403);
+
+        // Realtime telemetry endpoint
+        $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->getJson('/api/v1/reports/realtime')
+            ->assertStatus(200)
+            ->assertJsonPath('data.database_status', 'CONNECTED');
+
+        // Natural Language AI Query endpoint masks NID patterns, cites sources, and writes AuditLog
+        $aiRes = $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->postJson('/api/v1/reports/ai-query', [
+                'query' => 'Show active disasters and warehouse stock for 1990123456789',
+            ]);
+
+        $aiRes->assertStatus(200)
+            ->assertJsonPath('data.advisory_status', 'DRAFT_ADVISORY')
+            ->assertJsonPath('data.requires_human_authorization', true);
+        $this->assertStringContainsString('[MASKED_ID]', $aiRes->json('data.query'));
+        $this->assertNotEmpty($aiRes->json('data.data_sources'));
+        $this->assertTrue(AuditLog::where('action_name', 'AI_ANALYTICS_QUERY')->exists());
+
+        // Export audit logs endpoint accessible to authorized exporter, blocked for field enumerator
+        $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->postJson('/api/v1/reports/exports', [
+                'report_type' => 'EXECUTIVE_SUMMARY',
+                'format' => 'CSV',
+            ])->assertStatus(201);
+
+        $auditRes = $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->getJson('/api/v1/reports/exports/audit-logs');
+        $auditRes->assertStatus(200);
+        $actions = collect($auditRes->json('data'))->pluck('action_name')->all();
+        $this->assertContains('REPORT_EXPORT_REQUESTED', $actions);
+        $this->assertContains('REPORT_EXPORT_COMPLETED', $actions);
+
+        $fieldToken = $this->createToken([
+            'preferred_username' => 'field_no_export',
+            'email' => 'field.noexport@modmr.gov.bd',
+            'roles' => ['ROLE_FIELD_ENUMERATOR'],
+            'administrative_profile' => [
+                'tier_level' => 'UPAZILA',
+                'scope_id' => $this->dacopeUpazila->id,
+                'ancestry_path' => $this->dacopeUpazila->ancestry_path,
+            ],
+        ]);
+        $this->withHeader('Authorization', "Bearer {$fieldToken}")
+            ->getJson('/api/v1/reports/exports/audit-logs')
+            ->assertStatus(403);
     }
 }

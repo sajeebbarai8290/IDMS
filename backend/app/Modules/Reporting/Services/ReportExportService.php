@@ -86,6 +86,8 @@ class ReportExportService
         $titleBn = $data['title_bn'] ?? $config?->title_bn ?? ($catalog[$reportType]['label_bn'] ?? 'আইডিএমএস প্রতিবেদন');
 
         $forceAsync = filter_var($data['async'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $estimatedRows = $forceAsync ? 0 : $this->builderService->estimateRowCount($actor, $reportType, $filters);
+        $shouldQueue = $forceAsync || $estimatedRows >= self::ASYNC_ROW_THRESHOLD;
 
         $export = ReportExport::create([
             'export_no' => 'EXP-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6)),
@@ -97,7 +99,7 @@ class ReportExportService
             'filters' => $filters,
             'selected_columns' => $selectedColumns,
             'status' => ReportExport::STATUS_PENDING,
-            'is_async' => $forceAsync,
+            'is_async' => $shouldQueue,
             'storage_disk' => 'reports_private',
             'administrative_unit_id' => $context['administrative_unit_id'] ?? $actor->administrative_unit_id,
             'organization_id' => $context['organization_id'] ?? $actor->organization_id,
@@ -114,12 +116,18 @@ class ReportExportService
             ReportExport::class,
             $export->id,
             null,
-            ['export_no' => $export->export_no, 'report_type' => $reportType, 'format' => $format, 'is_async' => $forceAsync],
+            [
+                'export_no' => $export->export_no,
+                'report_type' => $reportType,
+                'format' => $format,
+                'is_async' => $shouldQueue,
+                'estimated_rows' => $estimatedRows,
+            ],
             $actor,
             $export->administrative_unit_id
         );
 
-        if ($forceAsync) {
+        if ($shouldQueue) {
             GenerateReportExportJob::dispatch($export->id);
             return $export->fresh();
         }
@@ -179,12 +187,41 @@ class ReportExportService
                 'error_message' => null,
             ]);
 
+            AuditLog::log(
+                'REPORT_EXPORT_COMPLETED',
+                ReportExport::class,
+                $export->id,
+                null,
+                [
+                    'export_no' => $export->export_no,
+                    'format' => $export->format,
+                    'total_rows' => $totalRows,
+                    'sha256_hash' => $export->sha256_hash,
+                ],
+                $actor,
+                $export->administrative_unit_id
+            );
+
             return $export->fresh();
         } catch (Throwable $e) {
             $export->update([
                 'status' => ReportExport::STATUS_FAILED,
                 'error_message' => mb_substr($e->getMessage(), 0, 1000),
             ]);
+
+            AuditLog::log(
+                'REPORT_EXPORT_FAILED',
+                ReportExport::class,
+                $export->id,
+                null,
+                [
+                    'export_no' => $export->export_no,
+                    'format' => $export->format,
+                    'error' => mb_substr($e->getMessage(), 0, 300),
+                ],
+                $actorOverride,
+                $export->administrative_unit_id
+            );
 
             throw $e;
         }
@@ -220,6 +257,32 @@ class ReportExportService
             'Content-Type' => $mime,
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /**
+     * Scoped export audit log history for Export Center & compliance oversight.
+     */
+    public function listExportAuditLogs(User $actor, array $filters = [])
+    {
+        $context = $this->scopeFilter->resolveContext($actor, $filters);
+
+        $query = AuditLog::with(['user:id,full_name_en,full_name_bn,email', 'administrativeUnit:id,name_en,name_bn,tier_level'])
+            ->whereIn('action_name', [
+                'REPORT_EXPORT_REQUESTED',
+                'REPORT_EXPORT_COMPLETED',
+                'REPORT_EXPORT_DOWNLOADED',
+                'REPORT_EXPORT_FAILED',
+            ]);
+
+        if ($context['is_external_partner']) {
+            $query->where('user_id', $actor->id);
+        } elseif (!$context['is_national']) {
+            $this->scopeFilter->applyAdminUnitScope($query, $context);
+        }
+
+        return $query->orderByDesc('created_at')->paginate(
+            max(5, min(100, (int) ($filters['per_page'] ?? 15)))
+        );
     }
 
     /**

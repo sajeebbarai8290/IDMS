@@ -1216,3 +1216,20 @@ Multi-geometry geo-tagged features (`feature_code` unique, `feature_category`, `
 
 ### 16.5 `gis.geofences`
 Safety, hazard exclusion, evacuation, and operational perimeters (`fence_code` unique, bilingual names, `fence_type` in `HAZARD_EXCLUSION`/`EVACUATION_MANDATORY`/`RELIEF_SERVICE_AREA`/`WAREHOUSE_BUFFER`/`DISTRIBUTION_PERIMETER`, `geometry_type` in `POLYGON`/`MULTIPOLYGON`/`CIRCLE`, `administrative_unit_id` FK &rarr; `core.administrative_units(id)`, optional `disaster_event_id`, `center_lat`/`center_lng`/`radius_meters`, `geometry_geojson`, `fence_geom geometry(Geometry, 4326)` with GIST index, `area_sq_km`, `severity_level`, `alert_on_entry`, `alert_on_exit`, `is_active`, audit columns, and soft deletes).
+
+
+---
+
+## 17. Schema: `ai` (Module 17: Artificial Intelligence Features)
+
+### 17.1 `ai.ai_configurations`
+Stores the global AI governance policy (`config_key` unique `'GLOBAL_AI_POLICY'`), master kill-switch (`is_enabled`), feature toggles (`enable_report_generation`, `enable_predictive_analytics`, `enable_nl_search`), active provider (`active_provider` in `sovereign_local`/`gov_llm_gateway`/`external_approved`), model metadata (`active_model_name`, `active_model_version`), human-in-the-loop invariant (`require_human_approval`), query & rate-limit caps (`max_query_length`, `rate_limit_per_minute`), residency (`data_residency_policy` = `BD_SOVEREIGN_ONLY` / `GOV_HOSTED_AND_APPROVED_CLOUD`), `allow_external_provider`, `pii_masking_strict`, `prompt_injection_guard`, and `updated_by` FK &rarr; `core.users(id)`.
+
+### 17.2 `ai.ai_generated_reports`
+Stores AI-assisted draft reports (`report_no` unique, `report_type` across `DISASTER_SUMMARY`/`BENEFICIARY_STATISTICS`/`RELIEF_DISTRIBUTION`/`DAMAGE_ASSESSMENT`/`PROJECT_PROGRESS`/`EXECUTIVE_MANAGEMENT`, `language` in `EN`/`BN`/`BILINGUAL`, bilingual titles/summaries, structured `sections_json`, governance `status` in `QUEUED`/`PROCESSING`/`DRAFT_ADVISORY`/`UNDER_REVIEW`/`APPROVED_FOR_OFFICIAL_USE`/`REJECTED`/`FAILED`, mandatory `advisory_disclaimer_en`/`bn`, `reporting_period_from`/`to`, `data_sources_json`, `assumptions_json`, `limitations_json`, `actual_vs_estimate_json`, `confidence_score`, `uncertainty_note_en`/`bn`, `provider_name`, `model_name`, `model_version`, `is_async`, `administrative_unit_id` FK &rarr; `core.administrative_units(id)`, `organization_id` FK &rarr; `core.organizations(id)`, `generated_by`/`reviewed_by`/`approved_by` FKs &rarr; `core.users(id)` with 4-eye SoD `approved_by !== generated_by`, and soft deletes).
+
+### 17.3 `ai.ai_query_logs`
+Immutable log of Natural Language Search & Controlled Query requests (`query_code` unique, `user_id` FK &rarr; `core.users(id)`, `administrative_unit_id`, `organization_id`, PII-masked `sanitized_question`, `detected_language`, `intent_code`, `execution_status` in `COMPLETED`/`BLOCKED_POLICY`/`BLOCKED_INJECTION`/`PROVIDER_ERROR`/`DISABLED`, `controlled_tool_name`, `applied_scope_json`, bilingual `result_summary_en`/`bn`, `result_payload_json`, `data_sources_json`, `limitations_json`, `confidence_score`, `provider_name`, `model_version`, `latency_ms`, `pii_masked_count`, `security_flags_json`, `created_at`).
+
+### 17.4 `ai.ai_decision_snapshots`
+Persisted predictive risk & forecast advisories (`snapshot_no` unique, `category`, `severity`, bilingual titles, `advisory_status` = `DRAFT_ADVISORY`, `review_status` in `PENDING_REVIEW`/`ACKNOWLEDGED`/`ACTION_PLANNED`/`DISMISSED`, `actual_basis_json`, `forecast_metrics_json`, `confidence_score`, `data_sources_json`, `assumptions_json`, `limitations_json`, `provider_name`, `model_version`, `administrative_unit_id`, `organization_id`, `generated_by`, `reviewed_by`, `reviewed_at`, `review_notes`).

@@ -30,6 +30,7 @@ class DatabaseSeeder extends Seeder
             DocumentSeeder::class,
             ReportingSeeder::class,
             GisSeeder::class,
+            AiSeeder::class,
         ]);
     }
 }

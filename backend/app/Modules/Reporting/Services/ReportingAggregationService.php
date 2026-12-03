@@ -8,6 +8,9 @@ use App\Modules\Beneficiary\Models\Household;
 use App\Modules\DamageAssessment\Models\DamageAssessment;
 use App\Modules\Disaster\Models\DisasterEvent;
 use App\Modules\Disaster\Models\DisasterImpact;
+use App\Modules\Disaster\Models\DisasterLocation;
+use App\Modules\NidVerification\Models\NidVerification;
+use App\Modules\Notification\Models\Alert;
 use App\Modules\Project\Models\Project;
 use App\Modules\Relief\Models\DistributionVoucher;
 use App\Modules\Relief\Models\ReliefAllocation;
@@ -25,10 +28,12 @@ use App\Modules\Volunteer\Models\VolunteerDeployment;
 use App\Modules\Warehouse\Models\Commodity;
 use App\Modules\Warehouse\Models\Warehouse;
 use App\Modules\Warehouse\Models\WarehouseInventory;
+use App\Modules\Workflow\Models\WorkflowInstance;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Core cross-module analytics & aggregation engine for Module 15 (Reporting & Analytics).
@@ -54,6 +59,7 @@ class ReportingAggregationService
         return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($context) {
             $disasterStats = $this->aggregateDisasterStats($context);
             $beneficiaryStats = $this->aggregateBeneficiaryStats($context);
+            $nidStats = $this->aggregateNidStats($context);
             $reliefStats = $this->aggregateReliefStats($context);
             $damageStats = $this->aggregateDamageStats($context);
             $resourceStats = $this->aggregateResourceStats($context);
@@ -73,7 +79,7 @@ class ReportingAggregationService
 
             $dataSources = [
                 'disaster.disaster_events & disaster.disaster_impacts',
-                'beneficiary.households',
+                'beneficiary.households & beneficiary.nid_verifications',
                 'logistics.relief_requisitions, logistics.relief_allocations & distribution.distribution_vouchers',
                 'damage.damage_assessments & damage.damage_sector_items',
                 'resource.resource_assets & resource.resource_allocations',
@@ -87,8 +93,13 @@ class ReportingAggregationService
                 'kpis' => [
                     'active_disasters' => $disasterStats['active'],
                     'total_disasters' => $disasterStats['total'],
+                    'affected_population' => $disasterStats['affected_population'],
+                    'affected_households' => $disasterStats['affected_households'],
                     'approved_households' => $beneficiaryStats['approved'],
                     'total_households' => $beneficiaryStats['total_households'],
+                    'nid_total_requests' => $nidStats['total_requests'],
+                    'nid_verified_total' => $nidStats['verified_count'],
+                    'nid_verification_rate_pct' => $nidStats['verification_rate_pct'],
                     'relief_distributed_qty' => $reliefStats['total_distributed_qty'],
                     'relief_distribution_pct' => $reliefStats['distribution_progress_pct'],
                     'verified_damage_loss_bdt' => $damageStats['verified_estimated_loss_bdt'],
@@ -97,11 +108,13 @@ class ReportingAggregationService
                     'warehouse_available_stock' => $warehouseStats['available_stock_qty'],
                     'active_volunteers_deployed' => $volunteerStats['active_deployments'],
                     'ongoing_projects' => $projectStats['ongoing'],
+                    'avg_project_progress_pct' => $projectStats['avg_physical_progress_pct'],
                     'active_response_operations' => $responseStats['active_or_ongoing'],
                 ],
                 'modules' => [
                     'disaster' => $disasterStats,
                     'beneficiary' => $beneficiaryStats,
+                    'nid' => $nidStats,
                     'relief' => $reliefStats,
                     'damage' => $damageStats,
                     'resource' => $resourceStats,
@@ -568,9 +581,11 @@ class ReportingAggregationService
 
         $missingImpact = $events->filter(fn ($e) => $e->impact === null)->count();
 
+        $activeEvents = $events->whereIn('lifecycle_phase', $activePhases);
+
         return [
             'total' => $events->count(),
-            'active' => $events->whereIn('lifecycle_phase', $activePhases)->count(),
+            'active' => $activeEvents->count(),
             'emergency_declared' => $events->where('is_emergency_declared', true)->count(),
             'verified_or_beyond' => $events->whereIn('lifecycle_phase', [
                 DisasterEvent::PHASE_VERIFIED,
@@ -586,6 +601,56 @@ class ReportingAggregationService
             'by_severity' => $events->groupBy('severity_level')->map->count()->toArray(),
             'by_lifecycle' => $events->groupBy('lifecycle_phase')->map->count()->toArray(),
             'by_type' => $events->groupBy('disaster_type')->map->count()->toArray(),
+            'active_events_preview' => $activeEvents->sortByDesc('declaration_date')->take(5)->values()->map(fn ($e) => [
+                'id' => $e->id,
+                'disaster_code' => $e->disaster_code,
+                'name_en' => $e->name_en,
+                'name_bn' => $e->name_bn,
+                'disaster_type' => $e->disaster_type,
+                'severity_level' => $e->severity_level,
+                'lifecycle_phase' => $e->lifecycle_phase,
+                'is_emergency_declared' => (bool) $e->is_emergency_declared,
+                'declaration_date' => $e->declaration_date?->toDateString(),
+                'affected_population' => (int) ($e->impact?->affected_population ?? 0),
+                'epicenter_lat' => $e->epicenter_lat !== null ? (float) $e->epicenter_lat : null,
+                'epicenter_lng' => $e->epicenter_lng !== null ? (float) $e->epicenter_lng : null,
+            ])->all(),
+        ];
+    }
+
+    public function aggregateNidStats(array $context): array
+    {
+        $query = NidVerification::query();
+        $this->scopeFilter->applyAdminUnitScope($query, $context);
+        $this->scopeFilter->applyDateRange($query, $context, 'created_at', true);
+
+        $rows = $query->get([
+            'id',
+            'verification_status',
+            'provider_code',
+            'manual_override',
+            'is_mock',
+        ]);
+
+        $total = $rows->count();
+        $verified = $rows->where('verification_status', NidVerification::STATUS_VERIFIED)->count();
+        $pending = $rows->where('verification_status', NidVerification::STATUS_PENDING)->count();
+        $processing = $rows->where('verification_status', NidVerification::STATUS_PROCESSING)->count();
+        $failed = $rows->where('verification_status', NidVerification::STATUS_FAILED)->count();
+        $manualReview = $rows->where('verification_status', NidVerification::STATUS_MANUAL_REVIEW_REQUIRED)->count();
+        $manualOverride = $rows->where('manual_override', true)->count();
+
+        return [
+            'total_requests' => $total,
+            'verified_count' => $verified,
+            'pending_count' => $pending,
+            'processing_count' => $processing,
+            'failed_count' => $failed,
+            'manual_review_required_count' => $manualReview,
+            'manual_override_count' => $manualOverride,
+            'verification_rate_pct' => $total > 0 ? round(($verified / $total) * 100, 2) : 0.0,
+            'by_status' => $rows->groupBy('verification_status')->map->count()->toArray(),
+            'by_provider' => $rows->groupBy(fn ($r) => $r->provider_code ?: 'UNKNOWN')->map->count()->toArray(),
         ];
     }
 
@@ -999,6 +1064,8 @@ class ReportingAggregationService
 
         if ($context['is_external_partner']) {
             $query->where('verification_status', 'APPROVED');
+        } elseif (!empty($context['beneficiary_status'])) {
+            $query->where('verification_status', $context['beneficiary_status']);
         }
 
         if (!empty($context['disaster_event_id'])) {
@@ -1037,6 +1104,10 @@ class ReportingAggregationService
             $query->whereHas('items.commodity', fn ($q) => $q->where('relief_category_id', $catId));
         }
 
+        if (!empty($context['relief_status'])) {
+            $query->where('status', $context['relief_status']);
+        }
+
         return $query;
     }
 
@@ -1051,6 +1122,10 @@ class ReportingAggregationService
         if (!empty($context['relief_category_id'])) {
             $catId = $context['relief_category_id'];
             $query->whereHas('items.commodity', fn ($q) => $q->where('relief_category_id', $catId));
+        }
+
+        if (!empty($context['relief_status'])) {
+            $query->where('status', $context['relief_status']);
         }
 
         return $query;
@@ -1134,6 +1209,10 @@ class ReportingAggregationService
 
         if (!empty($context['project_id'])) {
             $query->where('id', $context['project_id']);
+        }
+
+        if (!empty($context['project_status'])) {
+            $query->where('status', $context['project_status']);
         }
 
         return $query;
@@ -1275,13 +1354,20 @@ class ReportingAggregationService
             'paths' => $context['accessible_paths'],
             'filters' => [
                 $context['administrative_unit_id'],
+                $context['division_id'] ?? null,
+                $context['district_id'] ?? null,
+                $context['upazila_id'] ?? null,
+                $context['union_id'] ?? null,
                 $context['organization_id'],
                 $context['organization_name'],
                 $context['disaster_event_id'],
                 $context['disaster_category'],
                 $context['beneficiary_category'],
+                $context['beneficiary_status'] ?? null,
                 $context['project_id'],
+                $context['project_status'] ?? null,
                 $context['relief_category_id'],
+                $context['relief_status'] ?? null,
                 $context['assessment_status'],
                 $context['date_from'],
                 $context['date_to'],
@@ -1290,5 +1376,349 @@ class ReportingAggregationService
         ];
 
         return 'reporting:' . $prefix . ':' . sha1(json_encode($keyPayload));
+    }
+
+    /**
+     * Real-time operational monitoring indicators backed directly by scoped DB queries.
+     */
+    public function getRealtimeIndicators(User $actor, array $rawFilters = []): array
+    {
+        $context = $this->scopeFilter->resolveContext($actor, $rawFilters);
+
+        $alertsQuery = Alert::query()->whereIn('status', [
+            Alert::STATUS_ACTIVE,
+            Alert::STATUS_ESCALATED,
+            Alert::STATUS_ACKNOWLEDGED,
+        ]);
+        $this->scopeFilter->applyAdminUnitScope($alertsQuery, $context);
+        $activeAlerts = $alertsQuery->orderByDesc('triggered_at')->limit(5)->get([
+            'id',
+            'alert_no',
+            'category',
+            'severity',
+            'status',
+            'title_en',
+            'title_bn',
+            'source_module',
+            'triggered_at',
+        ]);
+        $activeAlertsCount = (clone $alertsQuery)->count();
+
+        $wfQuery = WorkflowInstance::query()->whereNotIn('current_state', WorkflowInstance::TERMINAL_STATES);
+        $this->scopeFilter->applyAdminUnitScope($wfQuery, $context);
+        $pendingWorkflows = (clone $wfQuery)->count();
+        $overdueWorkflows = (clone $wfQuery)->whereNotNull('due_at')->where('due_at', '<', now())->count();
+
+        $vouchers24hQuery = $this->scopedVouchersQuery($context)
+            ->where('is_voided', false)
+            ->where('distributed_at', '>=', now()->subHours(24));
+        $vouchers24hCount = (clone $vouchers24hQuery)->count();
+        $vouchers24hQty = round((float) (clone $vouchers24hQuery)->sum('quantity_disbursed'), 2);
+
+        $opsQuery = $this->scopedResponseOperationsQuery($context)
+            ->whereIn('status', [ResponseOperation::STATUS_ACTIVATED, ResponseOperation::STATUS_ONGOING]);
+        $activeOpIds = $opsQuery->pluck('id')->all();
+        $activeTasksCount = empty($activeOpIds)
+            ? 0
+            : ResponseTask::whereIn('response_operation_id', $activeOpIds)
+                ->where('status', '!=', 'COMPLETED')
+                ->count();
+
+        $emergencyDisasters = $this->scopedDisastersQuery($context)
+            ->where('is_emergency_declared', true)
+            ->whereIn('lifecycle_phase', [
+                DisasterEvent::PHASE_REPORTED,
+                DisasterEvent::PHASE_UNDER_ASSESSMENT,
+                DisasterEvent::PHASE_VERIFIED,
+                DisasterEvent::PHASE_ACTIVE,
+                DisasterEvent::PHASE_RESPONSE_ONGOING,
+            ])->count();
+
+        $whStats = $this->aggregateWarehouseStats($context);
+
+        $dbHealthy = true;
+        try {
+            DB::select('SELECT 1');
+        } catch (Throwable) {
+            $dbHealthy = false;
+        }
+
+        return [
+            'checked_at' => now()->toIso8601String(),
+            'refresh_interval_seconds' => 30,
+            'database_status' => $dbHealthy ? 'CONNECTED' : 'DEGRADED',
+            'indicators' => [
+                'emergency_disasters_active' => $emergencyDisasters,
+                'active_system_alerts' => $activeAlertsCount,
+                'pending_workflows' => $pendingWorkflows,
+                'overdue_workflows' => $overdueWorkflows,
+                'vouchers_last_24h' => $vouchers24hCount,
+                'relief_qty_last_24h' => $vouchers24hQty,
+                'active_response_tasks' => $activeTasksCount,
+                'warehouse_low_stock_batches' => $whStats['low_stock_batches'],
+                'warehouse_expiring_30d_batches' => $whStats['expiring_within_30d_batches'],
+            ],
+            'recent_alerts' => $activeAlerts->map(fn ($a) => [
+                'id' => $a->id,
+                'alert_no' => $a->alert_no,
+                'category' => $a->category,
+                'severity' => $a->severity,
+                'status' => $a->status,
+                'title_en' => $a->title_en,
+                'title_bn' => $a->title_bn,
+                'source_module' => $a->source_module,
+                'triggered_at' => $a->triggered_at?->toIso8601String(),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * Resolve role-based dashboard persona and child geographical breakdown tier.
+     */
+    public function resolveRoleDashboardProfile(User $actor): array
+    {
+        $roles = $actor->getEffectiveRoleCodes();
+        $scope = $actor->getAdministrativeScope();
+        $tier = strtoupper((string) ($scope['tier_level'] ?? 'NATIONAL'));
+
+        $isExternal = in_array('ROLE_EXTERNAL_PARTNER', $roles, true) && !$actor->isNationalScope();
+        $ministryRoles = [
+            'ROLE_SUPER_ADMIN',
+            'ROLE_MINISTRY_EXECUTIVE',
+            'ROLE_NEOC_DIRECTOR',
+            'ROLE_NATIONAL_AUDITOR',
+            'ROLE_DDM_DIRECTOR_GENERAL',
+            'ROLE_DDM_RELIEF_DIRECTOR',
+            'ROLE_DDM_PLANNING_DIRECTOR',
+            'ROLE_DDM_PLANNING_OFFICER',
+        ];
+        $divisionalRoles = ['ROLE_DIVISIONAL_COMMISSIONER'];
+        $districtRoles = ['ROLE_DEPUTY_COMMISSIONER', 'ROLE_DRRO'];
+        $upazilaRoles = ['ROLE_UNO', 'ROLE_PIO'];
+
+        if ($isExternal) {
+            return [
+                'persona' => 'EXTERNAL_PARTNER',
+                'title_en' => 'Humanitarian Partner Aggregated Dashboard',
+                'title_bn' => 'মানবিক অংশীদার সমন্বিত ড্যাশবোর্ড',
+                'subtitle_en' => 'Anonymized, non-PII national & regional disaster overview for partner coordination',
+                'subtitle_bn' => 'অংশীদার সমন্বয়ের জন্য বেনামী ও ব্যক্তি-তথ্যবিহীন সমন্বিত দুর্যোগ চিত্র',
+                'breakdown_tier' => 'DIVISION',
+                'user_tier' => $tier,
+                'roles' => $roles,
+            ];
+        }
+
+        if ($actor->isNationalScope() || count(array_intersect($roles, $ministryRoles)) > 0) {
+            return [
+                'persona' => 'MINISTRY_ADMIN',
+                'title_en' => 'Ministry / National Command Dashboard',
+                'title_bn' => 'মন্ত্রণালয় ও জাতীয় কমান্ড ড্যাশবোর্ড',
+                'subtitle_en' => 'National disaster situational overview across divisions, reserves, relief, and projects',
+                'subtitle_bn' => 'সকল বিভাগ, জাতীয় মজুদ, ত্রাণ কার্যক্রম ও প্রকল্পের সমন্বিত জাতীয় চিত্র',
+                'breakdown_tier' => 'DIVISION',
+                'user_tier' => $tier,
+                'roles' => $roles,
+            ];
+        }
+
+        if ($tier === 'DIVISION' || count(array_intersect($roles, $divisionalRoles)) > 0) {
+            return [
+                'persona' => 'DIVISIONAL_OFFICER',
+                'title_en' => 'Divisional Operations Dashboard',
+                'title_bn' => 'বিভাগীয় দুর্যোগ ব্যবস্থাপনা ড্যাশবোর্ড',
+                'subtitle_en' => 'Division-level disaster overview with constituent district comparisons',
+                'subtitle_bn' => 'বিভাগীয় পর্যায়ের দুর্যোগ পরিস্থিতি ও আওতাধীন জেলাগুলোর তুলনামূলক বিশ্লেষণ',
+                'breakdown_tier' => 'DISTRICT',
+                'user_tier' => $tier,
+                'roles' => $roles,
+            ];
+        }
+
+        if ($tier === 'DISTRICT' || count(array_intersect($roles, $districtRoles)) > 0) {
+            return [
+                'persona' => 'DISTRICT_OFFICER',
+                'title_en' => 'District Disaster Control Dashboard',
+                'title_bn' => 'জেলা দুর্যোগ নিয়ন্ত্রণ ড্যাশবোর্ড',
+                'subtitle_en' => 'District-level operational overview with upazila breakdowns, D-Forms, and godowns',
+                'subtitle_bn' => 'জেলা পর্যায়ের কার্যক্রম, উপজেলা ভিত্তিক বণ্টন, ডি-ফর্ম ও এলএসডি মজুদ পরিস্থিতি',
+                'breakdown_tier' => 'UPAZILA',
+                'user_tier' => $tier,
+                'roles' => $roles,
+            ];
+        }
+
+        if ($tier === 'UPAZILA' || count(array_intersect($roles, $upazilaRoles)) > 0) {
+            return [
+                'persona' => 'UPAZILA_OFFICER',
+                'title_en' => 'Upazila Operations Dashboard',
+                'title_bn' => 'উপজেলা দুর্যোগ কার্যক্রম ড্যাশবোর্ড',
+                'subtitle_en' => 'Upazila-level overview across unions, household vetting, relief, and rehabilitation',
+                'subtitle_bn' => 'ইউনিয়ন ভিত্তিক উপকারভোগী যাচাই, ত্রাণ বিতরণ ও পুনর্বাসন প্রকল্পের উপজেলা চিত্র',
+                'breakdown_tier' => 'UNION',
+                'user_tier' => $tier,
+                'roles' => $roles,
+            ];
+        }
+
+        return [
+            'persona' => 'FIELD_OFFICER',
+            'title_en' => 'Field Operations & Assigned Unit Dashboard',
+            'title_bn' => 'মাঠ পর্যায়ের দায়িত্বপ্রাপ্ত এলাকা ড্যাশবোর্ড',
+            'subtitle_en' => 'Assigned field-level operational tasks, surveys, vouchers, and local readiness',
+            'subtitle_bn' => 'দায়িত্বপ্রাপ্ত মাঠ এলাকার জরিপ, ভাউচার যাচাই, সাড়াদান ও স্থানীয় প্রস্তুতি',
+            'breakdown_tier' => 'UNION',
+            'user_tier' => $tier,
+            'roles' => $roles,
+        ];
+    }
+
+    /**
+     * Unified Central IDMS Dashboard payload combining 12 operational dimensions,
+     * role-based subordinate breakdown, GIS map summary, and real-time telemetry.
+     */
+    public function getCentralDashboard(User $actor, array $rawFilters = []): array
+    {
+        $context = $this->scopeFilter->resolveContext($actor, $rawFilters);
+        $roleProfile = $this->resolveRoleDashboardProfile($actor);
+
+        $executive = $this->getExecutiveDashboard($actor, $rawFilters);
+        $geoFilters = array_merge($rawFilters, ['tier_level' => $roleProfile['breakdown_tier']]);
+        $geo = $this->getGeographicalAnalytics($actor, $geoFilters);
+        $realtime = $this->getRealtimeIndicators($actor, $rawFilters);
+        $gisSummary = $this->buildGisSummary($context, $executive['modules']['disaster'], $geo['heatmap_points'] ?? []);
+        $roleFocusPanels = $this->buildRoleFocusPanels($roleProfile['persona'], $executive['modules'], $realtime);
+
+        return [
+            'role_profile' => $roleProfile,
+            'kpis' => $executive['kpis'],
+            'modules' => $executive['modules'],
+            'subordinate_breakdown' => [
+                'tier_level' => $geo['tier_level'],
+                'rows' => $geo['rows'],
+                'totals' => $geo['totals'],
+            ],
+            'gis_summary' => $gisSummary,
+            'realtime_indicators' => $realtime,
+            'role_focus_panels' => $roleFocusPanels,
+            'completeness_notices' => $executive['completeness_notices'],
+            'metadata' => $executive['metadata'],
+        ];
+    }
+
+    protected function buildGisSummary(array $context, array $disasterStats, array $heatmapPoints): array
+    {
+        $whQuery = $this->scopeFilter->applyAdminUnitScope(Warehouse::query()->where('is_active', true), $context)
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude');
+        $warehouses = $whQuery->limit(50)->get([
+            'id',
+            'warehouse_code',
+            'warehouse_name',
+            'warehouse_name_bn',
+            'tier',
+            'capacity_mt',
+            'latitude',
+            'longitude',
+        ]);
+
+        $locQuery = DisasterLocation::query()
+            ->with(['disasterEvent:id,disaster_code,name_en,name_bn,severity_level,lifecycle_phase', 'administrativeUnit:id,name_en,name_bn,latitude,longitude'])
+            ->when($context['disaster_event_id'], fn ($q, $id) => $q->where('disaster_event_id', $id));
+
+        if (!empty($context['requested_unit']) || !$context['is_national']) {
+            $this->scopeFilter->applyAdminUnitScope($locQuery, $context);
+        }
+
+        $disasterMarkers = $locQuery->limit(50)->get()->map(function ($loc) {
+            $lat = $loc->latitude ?? $loc->administrativeUnit?->latitude;
+            $lng = $loc->longitude ?? $loc->administrativeUnit?->longitude;
+            if ($lat === null || $lng === null) {
+                return null;
+            }
+            return [
+                'id' => $loc->disasterEvent?->id ?? $loc->id,
+                'disaster_code' => $loc->disasterEvent?->disaster_code,
+                'name_en' => $loc->disasterEvent?->name_en ?? $loc->administrativeUnit?->name_en,
+                'name_bn' => $loc->disasterEvent?->name_bn ?? $loc->administrativeUnit?->name_bn,
+                'unit_name_en' => $loc->administrativeUnit?->name_en,
+                'unit_name_bn' => $loc->administrativeUnit?->name_bn,
+                'severity_level' => $loc->severity_override ?? $loc->disasterEvent?->severity_level,
+                'lifecycle_phase' => $loc->disasterEvent?->lifecycle_phase,
+                'latitude' => (float) $lat,
+                'longitude' => (float) $lng,
+            ];
+        })->filter()->values()->all();
+
+        // Fallback to active disaster epicenters if disaster_locations lacks explicit coordinates
+        if (empty($disasterMarkers)) {
+            foreach ($disasterStats['active_events_preview'] ?? [] as $ev) {
+                if ($ev['epicenter_lat'] !== null && $ev['epicenter_lng'] !== null) {
+                    $disasterMarkers[] = [
+                        'id' => $ev['id'],
+                        'disaster_code' => $ev['disaster_code'],
+                        'name_en' => $ev['name_en'],
+                        'name_bn' => $ev['name_bn'],
+                        'severity_level' => $ev['severity_level'],
+                        'lifecycle_phase' => $ev['lifecycle_phase'],
+                        'latitude' => (float) $ev['epicenter_lat'],
+                        'longitude' => (float) $ev['epicenter_lng'],
+                    ];
+                }
+            }
+        }
+
+        return [
+            'heatmap_points' => $heatmapPoints,
+            'disaster_markers' => $disasterMarkers,
+            'warehouse_markers' => $warehouses->map(fn ($w) => [
+                'id' => $w->id,
+                'warehouse_code' => $w->warehouse_code,
+                'name_en' => $w->warehouse_name,
+                'name_bn' => $w->warehouse_name_bn ?: $w->warehouse_name,
+                'tier' => $w->tier,
+                'capacity_mt' => (float) $w->capacity_mt,
+                'latitude' => (float) $w->latitude,
+                'longitude' => (float) $w->longitude,
+            ])->all(),
+        ];
+    }
+
+    protected function buildRoleFocusPanels(string $persona, array $modules, array $realtime): array
+    {
+        $ind = $realtime['indicators'] ?? [];
+
+        return match ($persona) {
+            'MINISTRY_ADMIN' => [
+                ['key' => 'emergency_disasters', 'label_en' => 'Emergency Disasters Declared', 'label_bn' => 'জরুরি দুর্যোগ ঘোষণা', 'value' => $modules['disaster']['emergency_declared'] ?? 0, 'tone' => 'danger'],
+                ['key' => 'national_budget', 'label_en' => 'Approved Project Budget (BDT)', 'label_bn' => 'অনুমোদিত প্রকল্প বাজেট', 'value' => $modules['project']['total_approved_budget_bdt'] ?? 0, 'format' => 'bdt', 'tone' => 'primary'],
+                ['key' => 'nid_rate', 'label_en' => 'National NID Verification Rate', 'label_bn' => 'জাতীয় এনআইডি যাচাই হার', 'value' => $modules['nid']['verification_rate_pct'] ?? 0, 'format' => 'pct', 'tone' => 'success'],
+                ['key' => 'overdue_workflows', 'label_en' => 'Overdue Workflow Approvals', 'label_bn' => 'বিলম্বিত অনুমোদন কার্যক্রম', 'value' => $ind['overdue_workflows'] ?? 0, 'tone' => 'warning'],
+            ],
+            'DIVISIONAL_OFFICER' => [
+                ['key' => 'active_ops', 'label_en' => 'Division Active Response Ops', 'label_bn' => 'চলমান বিভাগীয় সাড়াদান', 'value' => $modules['response']['active_or_ongoing'] ?? 0, 'tone' => 'danger'],
+                ['key' => 'unverified_dforms', 'label_en' => 'D-Forms Pending Verification', 'label_bn' => 'যাচাই অপেক্ষমাণ ডি-ফর্ম', 'value' => $modules['damage']['unverified_estimates_count'] ?? 0, 'tone' => 'warning'],
+                ['key' => 'relief_pct', 'label_en' => 'Division Relief Distribution %', 'label_bn' => 'বিভাগীয় ত্রাণ বিতরণ %', 'value' => $modules['relief']['distribution_progress_pct'] ?? 0, 'format' => 'pct', 'tone' => 'success'],
+                ['key' => 'delayed_projects', 'label_en' => 'Delayed Recovery Projects', 'label_bn' => 'বিলম্বিত পুনর্বাসন প্রকল্প', 'value' => $modules['project']['delayed_count'] ?? 0, 'tone' => 'info'],
+            ],
+            'DISTRICT_OFFICER' => [
+                ['key' => 'pending_reqs', 'label_en' => 'Pending Relief Requisitions', 'label_bn' => 'অপেক্ষমাণ ত্রাণ চাহিদাপত্র', 'value' => $modules['relief']['pending_requisitions'] ?? 0, 'tone' => 'warning'],
+                ['key' => 'unverified_dforms', 'label_en' => 'District D-Forms Awaiting Review', 'label_bn' => 'পর্যালোচনার অপেক্ষায় ডি-ফর্ম', 'value' => $modules['damage']['unverified_estimates_count'] ?? 0, 'tone' => 'danger'],
+                ['key' => 'low_stock', 'label_en' => 'LSD Low-Stock Batches', 'label_bn' => 'স্বল্প মজুদ গুদাম ব্যাচ', 'value' => $modules['warehouse']['low_stock_batches'] ?? 0, 'tone' => 'warning'],
+                ['key' => 'active_volunteers', 'label_en' => 'Deployed District Volunteers', 'label_bn' => 'মোতায়েনকৃত স্বেচ্ছাসেবক', 'value' => $modules['volunteer']['active_deployments'] ?? 0, 'tone' => 'primary'],
+            ],
+            'UPAZILA_OFFICER' => [
+                ['key' => 'pending_hh', 'label_en' => 'Households Awaiting Vetting', 'label_bn' => 'যাচাই অপেক্ষমাণ পরিবার', 'value' => $modules['beneficiary']['pending_or_draft'] ?? 0, 'tone' => 'warning'],
+                ['key' => 'nid_manual', 'label_en' => 'NID Manual Review Queue', 'label_bn' => 'এনআইডি ম্যানুয়াল পর্যালোচনা', 'value' => $modules['nid']['manual_review_required_count'] ?? 0, 'tone' => 'info'],
+                ['key' => 'tag_verify', 'label_en' => 'Vouchers Awaiting Tag Officer', 'label_bn' => 'ট্যাগ যাচাই অপেক্ষমাণ ভাউচার', 'value' => $modules['relief']['vouchers_unverified_count'] ?? 0, 'tone' => 'danger'],
+                ['key' => 'ongoing_projects', 'label_en' => 'Ongoing Upazila Projects', 'label_bn' => 'চলমান উপজেলা প্রকল্প', 'value' => $modules['project']['ongoing'] ?? 0, 'tone' => 'success'],
+            ],
+            default => [
+                ['key' => 'field_tasks', 'label_en' => 'Active Field Response Tasks', 'label_bn' => 'সক্রিয় মাঠ সাড়াদান কাজ', 'value' => $ind['active_response_tasks'] ?? 0, 'tone' => 'danger'],
+                ['key' => 'vouchers_24h', 'label_en' => 'Vouchers Distributed (24h)', 'label_bn' => 'গত ২৪ ঘণ্টায় বিতরণ ভাউচার', 'value' => $ind['vouchers_last_24h'] ?? 0, 'tone' => 'success'],
+                ['key' => 'pending_hh', 'label_en' => 'Assigned Draft/Pending Surveys', 'label_bn' => 'অপেক্ষমাণ খানা জরিপ', 'value' => $modules['beneficiary']['pending_or_draft'] ?? 0, 'tone' => 'warning'],
+                ['key' => 'nid_pending', 'label_en' => 'NID Requests Pending/Failed', 'label_bn' => 'অপেক্ষমাণ/ব্যর্থ এনআইডি যাচাই', 'value' => ($modules['nid']['pending_count'] ?? 0) + ($modules['nid']['failed_count'] ?? 0), 'tone' => 'info'],
+            ],
+        };
     }
 }

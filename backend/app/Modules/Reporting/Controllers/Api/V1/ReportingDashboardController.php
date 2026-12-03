@@ -3,11 +3,16 @@
 namespace App\Modules\Reporting\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Beneficiary\Models\Household;
 use App\Modules\DamageAssessment\Models\DamageAssessment;
 use App\Modules\Disaster\Models\DisasterCategory;
 use App\Modules\Disaster\Models\DisasterEvent;
+use App\Modules\Project\Models\Project;
+use App\Modules\Relief\Models\ReliefAllocation;
 use App\Modules\Relief\Models\ReliefCategory;
+use App\Modules\Relief\Models\ReliefRequisition;
 use App\Modules\Reporting\Models\ReportConfiguration;
+use App\Modules\Reporting\Services\AiInsightsService;
 use App\Modules\Reporting\Services\ReportingAggregationService;
 use App\Modules\Reporting\Services\ReportingScopeAndFilterService;
 use App\Modules\UserManagement\Models\Organization;
@@ -19,8 +24,60 @@ class ReportingDashboardController extends Controller
 {
     public function __construct(
         protected ReportingAggregationService $aggregationService,
-        protected ReportingScopeAndFilterService $scopeFilter
+        protected ReportingScopeAndFilterService $scopeFilter,
+        protected AiInsightsService $aiInsightsService
     ) {}
+
+    public function centralDashboard(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAnalytics', ReportConfiguration::class);
+
+        $filters = $this->extractFilters($request);
+        $actor = $request->user();
+        $payload = $this->aggregationService->getCentralDashboard($actor, $filters);
+        $payload['ai_insights'] = $this->aiInsightsService->generateInsights($actor, $payload);
+
+        return response()->json([
+            'success' => true,
+            'data' => $payload,
+            'timestamp' => now()->toIso8601String(),
+        ]);
+    }
+
+    public function realtime(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAnalytics', ReportConfiguration::class);
+
+        $filters = $this->extractFilters($request);
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->aggregationService->getRealtimeIndicators($request->user(), $filters),
+            'timestamp' => now()->toIso8601String(),
+        ]);
+    }
+
+    public function aiQuery(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAnalytics', ReportConfiguration::class);
+
+        $validated = $request->validate([
+            'query' => ['required', 'string', 'min:2', 'max:500'],
+            'filters' => ['nullable', 'array'],
+        ]);
+
+        $filters = is_array($validated['filters'] ?? null) ? $validated['filters'] : $this->extractFilters($request);
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->aiInsightsService->answerNaturalLanguageQuery(
+                $request->user(),
+                $validated['query'],
+                $filters
+            ),
+            'timestamp' => now()->toIso8601String(),
+        ]);
+    }
 
     public function summary(Request $request): JsonResponse
     {
@@ -113,6 +170,12 @@ class ReportingDashboardController extends Controller
                     ['code' => 'DISPLACED', 'name_en' => 'Displaced Households', 'name_bn' => 'বাস্তুচ্যুত পরিবার'],
                 ],
                 'assessment_statuses' => DamageAssessment::VERIFICATION_STATUSES,
+                'beneficiary_statuses' => ['DRAFT', 'PENDING_VERIFICATION', 'FIELD_VERIFIED', 'APPROVED', 'REJECTED'],
+                'relief_statuses' => array_values(array_unique(array_merge(
+                    ReliefRequisition::STATUSES,
+                    ReliefAllocation::STATUSES
+                ))),
+                'project_statuses' => Project::STATUSES,
                 'report_types' => ReportConfiguration::REPORT_TYPES,
                 'time_granularities' => ReportConfiguration::TIME_GRANULARITIES,
                 'export_formats' => ['PDF', 'XLSX', 'CSV', 'DOCX'],
@@ -125,13 +188,20 @@ class ReportingDashboardController extends Controller
     {
         return $request->only([
             'administrative_unit_id',
+            'division_id',
+            'district_id',
+            'upazila_id',
+            'union_id',
             'organization_id',
             'organization_name',
             'disaster_event_id',
             'disaster_category',
             'beneficiary_category',
+            'beneficiary_status',
             'project_id',
+            'project_status',
             'relief_category_id',
+            'relief_status',
             'assessment_status',
             'time_granularity',
             'date_from',

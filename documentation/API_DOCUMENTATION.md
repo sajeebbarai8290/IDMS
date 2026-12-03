@@ -555,12 +555,15 @@ interface NidVerificationServiceInterface
 
 ## 18. Module 15: Reporting & Analytics Implemented Endpoints (`/api/v1/reports/*`)
 
-### 18.1 Cross-Module Dashboard, Geographical & Time-Based Analytics
-- `GET /api/v1/reports/dashboard` — Redis-cached (120s TTL) cross-module KPIs and operational breakdown across all 9 domains (`disaster`, `beneficiary`, `relief`, `damage`, `resource`, `warehouse`, `volunteer`, `project`, `response`), strictly enforcing 7-tier hierarchical scoping, cross-organization aggregation denial (`403`), verified vs unverified damage separation, data completeness notices, and provenance metadata (`generated_at`, `applied_filters`, `scope`, `data_sources`, `methodology_notes`).
-- `GET /api/v1/reports/lookups` — Scoped administrative units, disaster categories, scoped disasters, scoped organizations, scoped projects, relief categories, beneficiary vulnerability categories, assessment statuses, report types, time granularities, and export formats.
+### 18.1 Central Dashboard, Cross-Module Analytics, Geographical & Time-Based Analytics
+- `GET /api/v1/reports/central-dashboard` — Unified role-based Central IDMS Dashboard endpoint returning all 12 operational dimensions (total/active disasters, affected population, beneficiaries, NID verification breakdown, relief distribution, warehouse inventory, resource availability, project progress, GIS map markers/heatmap, real-time monitoring telemetry, and human-in-the-loop `DRAFT_ADVISORY` AI insights) tailored to the actor's persona (`MINISTRY_ADMIN`, `DIVISIONAL_OFFICER`, `DISTRICT_OFFICER`, `UPAZILA_OFFICER`, `FIELD_OFFICER`, `EXTERNAL_PARTNER`) with subordinate tier rollup.
+- `GET /api/v1/reports/realtime` — Live database telemetry endpoint (active system alerts, emergency disasters, pending/overdue workflows, 24h relief vouchers, active response tasks, warehouse low-stock/expiry alerts, and DB connectivity status).
+- `POST /api/v1/reports/ai-query` — Scoped, read-only Natural Language Analytical Query processor (Bangla/English) with NID pattern masking, explicit `data_sources` & `limitations`, `DRAFT_ADVISORY` governance, and `AI_ANALYTICS_QUERY` audit logging.
+- `GET /api/v1/reports/dashboard` — Redis-cached (120s TTL) cross-module KPIs and operational breakdown across all 10 domains (`disaster`, `beneficiary`, `nid`, `relief`, `damage`, `resource`, `warehouse`, `volunteer`, `project`, `response`), strictly enforcing 7-tier hierarchical scoping, cross-organization aggregation denial (`403`), verified vs unverified damage separation, data completeness notices, and provenance metadata (`generated_at`, `applied_filters`, `scope`, `data_sources`, `methodology_notes`).
+- `GET /api/v1/reports/lookups` — Scoped administrative units (Division/District/Upazila/Union hierarchy), disaster categories, scoped disasters, scoped organizations, scoped projects, relief categories, beneficiary vulnerability categories, beneficiary/relief/project/assessment statuses, report types, time granularities, and export formats.
 - `GET /api/v1/reports/geographical?tier_level={DIVISION|DISTRICT|UPAZILA|UNION}` — Hierarchical administrative unit rollup of disaster impact, relief coverage (`allocated` vs `distributed` & %), vulnerable beneficiary distribution, and verified damage loss (BDT), plus normalized geographic heatmap points and missing-coordinate completeness notices.
 - `GET /api/v1/reports/time-series?time_granularity={DAILY|WEEKLY|MONTHLY|QUARTERLY|ANNUAL|CUSTOM}` — Time-bucketed trend series and symmetric previous-period historical comparisons (`current`, `previous`, `delta`, `pct_change`) across disasters, beneficiaries, relief vouchers/quantities, verified damage assessments/loss, projects, and response operations.
-- Supported Cross-Module Filters: `disaster_category`, `disaster_event_id`, `administrative_unit_id`, `organization_id`, `organization_name`, `beneficiary_category`, `project_id`, `relief_category_id`, `assessment_status`, `date_from`, `date_to`.
+- Supported Cross-Module Filters: `disaster_category`, `disaster_event_id`, `administrative_unit_id`, `division_id`, `district_id`, `upazila_id`, `union_id`, `organization_id`, `organization_name`, `beneficiary_category`, `beneficiary_status`, `project_id`, `project_status`, `relief_category_id`, `relief_status`, `assessment_status`, `date_from`, `date_to`.
 
 ### 18.2 Dynamic Report Builder & Saved Configurations
 - `GET /api/v1/reports/builder/schema` — Column catalog and report type definitions across 11 analytical report types (`EXECUTIVE_SUMMARY`, `GEOGRAPHICAL_COVERAGE`, `DISASTER_IMPACT`, `BENEFICIARY_VULNERABILITY`, `RELIEF_DISTRIBUTION`, `DAMAGE_ASSESSMENT`, `RESOURCE_ASSET`, `WAREHOUSE_INVENTORY`, `VOLUNTEER_OPERATIONS`, `PROJECT_PROGRESS`, `RESPONSE_OPERATIONS`); strictly excludes citizen/volunteer PII and anonymizes `ROLE_EXTERNAL_PARTNER` schemas.
@@ -570,7 +573,7 @@ interface NidVerificationServiceInterface
 ### 18.3 Situation Reports (SitRep) & Multi-Format Exports
 - `GET /api/v1/reports/sitreps`, `GET /api/v1/reports/sitreps/{sitrep}` — View scoped National & Regional Situation Reports (`report.sitrep.view`).
 - `POST /api/v1/reports/sitreps/generate` — Compile and persist an auditable bilingual Situation Report (`DAILY`, `WEEKLY`, `EVENT`, `AD_HOC`) with verified vs unverified snapshot and completeness notices (`report.sitrep.generate`).
-- `GET/POST /api/v1/reports/exports`, `GET /api/v1/reports/exports/{export}`, `GET /api/v1/reports/exports/{export}/download` — Generate and download `PDF`, `XLSX`, `CSV` (UTF-8 BOM), and `DOCX` reports (`report.analytics.export`). Supports synchronous generation and background queued processing (`GenerateReportExportJob`) for large datasets, storing files on private `reports_private` storage with SHA-256 checksums and audit logging.
+- `GET/POST /api/v1/reports/exports`, `GET /api/v1/reports/exports/audit-logs`, `GET /api/v1/reports/exports/{export}`, `GET /api/v1/reports/exports/{export}/download` — Generate and download `PDF`, `XLSX`, `CSV` (UTF-8 BOM), and `DOCX` reports (`report.analytics.export`), plus view scoped export audit logs (`REPORT_EXPORT_REQUESTED`, `REPORT_EXPORT_COMPLETED`, `REPORT_EXPORT_DOWNLOADED`, `REPORT_EXPORT_FAILED`). Supports synchronous generation and automatic/explicit background queued processing (`GenerateReportExportJob` for `>= 500` rows or `async=true`), storing files on private `reports_private` storage with SHA-256 checksums and audit logging.
 
 ---
 
@@ -621,3 +624,34 @@ interface NidVerificationServiceInterface
 - `POST /api/v1/gis/analysis/measure` — Measures point-to-point distance, polyline length (`km`/`m`), or polygon area (`km²`/`hectares`) via PostGIS `EPSG:3106` (BTM) or WGS84 geodesic fallback.
 - `GET /api/v1/gis/analysis/nearest?latitude=...&longitude=...&target={warehouses|distribution_points|disasters}` — Finds nearest scoped facilities/events sorted by distance and evaluates active containing geofences.
 
+
+
+---
+
+## 21. Module 17: Artificial Intelligence Features Endpoints (`/api/v1/ai/*`)
+
+All Module 17 endpoints enforce Keycloak RS256 authentication, `ai.*` RBAC permissions, 7-tier hierarchical scoping, strict PII masking (`AiDataSanitizer`), and human-in-the-loop governance (zero autonomous approvals, disbursements, or emergency decisions).
+
+### 21.1 Decision-Support Dashboard, Analysis & Predictive Analytics (`ai.insight.view`)
+- `GET /api/v1/ai/dashboard` — Executive AI Decision-Support Dashboard combining disaster/relief/damage/resource trends, unusual pattern alerts, data quality warnings, predictive risk & demand forecasts, suggested assessments, resource planning considerations, and transparency provenance (`data_sources`, `assumptions`, `limitations`, `model_name`, `model_version`). Supports `?persist_snapshots=1` and cascading scope/date filters.
+- `GET /api/v1/ai/analysis` — Detailed Intelligent Data Analysis (trends, relief changes, verified vs. unverified damage patterns by sector and district, resource readiness, anomalies, and missing/inconsistent data).
+- `GET /api/v1/ai/predictions` — Predictive Analytics (district disaster risk indicators, potentially affected population estimates with ±15% uncertainty band, 7/14-day relief demand forecast, resource requirement forecast, inventory shortage days-of-supply forecast, and project delay risk indicators).
+- `GET /api/v1/ai/snapshots` — Scoped list of persisted predictive decision snapshots.
+- `POST /api/v1/ai/snapshots/{snapshot}/acknowledge` — Officer review/acknowledgement (`ACKNOWLEDGED`, `ACTION_PLANNED`, `DISMISSED`) logged in `audit.audit_logs`.
+
+### 21.2 Natural Language Search & Controlled Query Layer (`ai.insight.view`)
+- `POST /api/v1/ai/query` — Executes bilingual (Bangla/English) natural language queries via strictly whitelisted parameterized tools (`ACTIVE_DISASTERS_BY_TYPE`, `AFFECTED_BENEFICIARIES`, `HIGHEST_DAMAGE_DISTRICTS`, `RELIEF_DISTRIBUTION_PROGRESS`, `WAREHOUSE_LOW_STOCK`, `DELAYED_PROJECTS`, `EXECUTIVE_SCOPE_SUMMARY`). Automatically masks PII patterns, blocks prompt/SQL injection & PII extraction (`422` + `AI_QUERY_BLOCKED` audit), enforces 7-tier jurisdiction scoping (`403` + `AI_SCOPE_VIOLATION` audit), and anonymizes aggregates for `ROLE_EXTERNAL_PARTNER`.
+- `GET /api/v1/ai/queries` — Scoped PII-sanitized natural language query history.
+
+### 21.3 AI-Assisted Report Generation & 4-Eye Human Governance (`ai.report.generate`)
+- `GET /api/v1/ai/reports` — Scoped registry of AI-assisted reports (external partners see `APPROVED_FOR_OFFICIAL_USE` reports only).
+- `POST /api/v1/ai/reports` — Generates a bilingual/EN/BN draft advisory report (`DISASTER_SUMMARY`, `BENEFICIARY_STATISTICS`, `RELIEF_DISTRIBUTION`, `DAMAGE_ASSESSMENT`, `PROJECT_PROGRESS`, `EXECUTIVE_MANAGEMENT`) synchronously or asynchronously (`is_async: true` via `GenerateAiReportJob` on queue `ai-analytics`). Always starts as `DRAFT_ADVISORY` with `actual_vs_estimate` separation.
+- `GET /api/v1/ai/reports/{aiReport}` — Detailed view with source provenance, assumptions, limitations, confidence, and governance audit trail.
+- `POST /api/v1/ai/reports/{aiReport}/submit-review` — Submits `DRAFT_ADVISORY` report to `UNDER_REVIEW`.
+- `POST /api/v1/ai/reports/{aiReport}/approve` — Authorized human officer approval (`APPROVED_FOR_OFFICIAL_USE`), strictly enforcing 4-eye Separation of Duties (`approved_by !== generated_by`).
+- `POST /api/v1/ai/reports/{aiReport}/reject` — Rejects draft report with rationale (`REJECTED`).
+
+### 21.4 AI Governance & Provider Controls (`ai.model.configure`)
+- `GET /api/v1/ai/status` — Current AI enabled state, sub-feature flags, residency policy, and active provider health check (`sovereign_local`, `gov_llm_gateway`, or `external_approved`).
+- `GET /api/v1/ai/config` — Returns global AI governance policy (`ai.ai_configurations`).
+- `PUT /api/v1/ai/config` — Updates AI governance settings including global kill-switch (`is_enabled`), feature toggles, rate limits, residency policy, and provider selection (audited via `AI_CONFIGURATION_UPDATED`).

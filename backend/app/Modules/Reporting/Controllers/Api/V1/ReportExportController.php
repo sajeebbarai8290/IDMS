@@ -75,4 +75,49 @@ class ReportExportController extends Controller
 
         return $this->exportService->downloadExport($request->user(), $export);
     }
+
+    public function auditLogs(Request $request): JsonResponse
+    {
+        Gate::authorize('exportAnalytics', ReportExport::class);
+
+        $paginated = $this->exportService->listExportAuditLogs(
+            $request->user(),
+            $request->only(['administrative_unit_id', 'per_page', 'page'])
+        );
+
+        $items = collect($paginated->items())->map(fn ($log) => [
+            'id' => $log->id,
+            'action_name' => $log->action_name,
+            'entity_id' => $log->entity_id,
+            'new_values' => $log->new_values,
+            'actor' => $log->user ? [
+                'id' => $log->user->id,
+                'name_en' => $log->user->full_name_en,
+                'name_bn' => $log->user->full_name_bn,
+                'email' => $log->user->email,
+            ] : null,
+            'administrative_unit' => $log->administrativeUnit ? [
+                'id' => $log->administrativeUnit->id,
+                'name_en' => $log->administrativeUnit->name_en,
+                'name_bn' => $log->administrativeUnit->name_bn,
+                'tier_level' => $log->administrativeUnit->tier_level,
+            ] : null,
+            'ip_address' => $log->ip_address,
+            'created_at' => $log->created_at?->toIso8601String(),
+        ])->all();
+
+        return response()->json([
+            'success' => true,
+            'data' => $items,
+            'meta' => [
+                'pagination' => [
+                    'total' => $paginated->total(),
+                    'per_page' => $paginated->perPage(),
+                    'current_page' => $paginated->currentPage(),
+                    'last_page' => $paginated->lastPage(),
+                ],
+            ],
+            'timestamp' => now()->toIso8601String(),
+        ]);
+    }
 }

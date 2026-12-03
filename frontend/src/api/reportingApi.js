@@ -2,6 +2,9 @@ import axiosClient from './axiosClient';
 import { ENDPOINTS } from './endpoints';
 
 export const reportingApi = {
+  getCentralDashboard: (params = {}) => axiosClient.get(ENDPOINTS.REPORTING.CENTRAL_DASHBOARD, { params }),
+  getRealtime: (params = {}) => axiosClient.get(ENDPOINTS.REPORTING.REALTIME, { params }),
+  askAiQuery: (payload) => axiosClient.post(ENDPOINTS.REPORTING.AI_QUERY, payload),
   getDashboard: (params = {}) => axiosClient.get(ENDPOINTS.REPORTING.DASHBOARD, { params }),
   getLookups: () => axiosClient.get(ENDPOINTS.REPORTING.LOOKUPS),
   getGeographical: (params = {}) => axiosClient.get(ENDPOINTS.REPORTING.GEOGRAPHICAL, { params }),
@@ -20,6 +23,7 @@ export const reportingApi = {
   getSitrep: (id) => axiosClient.get(ENDPOINTS.REPORTING.SITREP_DETAIL(id)),
 
   getExports: (params = {}) => axiosClient.get(ENDPOINTS.REPORTING.EXPORTS, { params }),
+  getExportAuditLogs: (params = {}) => axiosClient.get(ENDPOINTS.REPORTING.EXPORT_AUDIT_LOGS, { params }),
   createExport: (payload) => axiosClient.post(ENDPOINTS.REPORTING.EXPORTS, payload),
   getExport: (id) => axiosClient.get(ENDPOINTS.REPORTING.EXPORT_DETAIL(id)),
   downloadExport: (id) =>

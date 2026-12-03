@@ -4,6 +4,13 @@ namespace App\Providers;
 
 use App\Core\Models\AuditLog;
 use App\Core\Models\User;
+use App\Modules\Ai\Contracts\AiProviderInterface;
+use App\Modules\Ai\Models\AiConfiguration;
+use App\Modules\Ai\Models\AiDecisionSnapshot;
+use App\Modules\Ai\Models\AiGeneratedReport;
+use App\Modules\Ai\Models\AiQueryLog;
+use App\Modules\Ai\Policies\AiPolicy;
+use App\Modules\Ai\Services\AiProviderManager;
 use App\Modules\Audit\Policies\AuditPolicy;
 use App\Modules\Gis\Models\Geofence;
 use App\Modules\Gis\Models\SpatialDatasetSource;
@@ -186,6 +193,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(PdfRendererInterface::class, NativePdfRenderer::class);
+
+        $this->app->bind(AiProviderInterface::class, function ($app) {
+            return $app->make(AiProviderManager::class)->resolveProvider();
+        });
     }
 
     /**
@@ -251,5 +262,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SpatialFeature::class, GisPolicy::class);
         Gate::policy(Geofence::class, GisPolicy::class);
         Gate::policy(SpatialDatasetSource::class, GisPolicy::class);
+        Gate::policy(AiConfiguration::class, AiPolicy::class);
+        Gate::policy(AiGeneratedReport::class, AiPolicy::class);
+        Gate::policy(AiQueryLog::class, AiPolicy::class);
+        Gate::policy(AiDecisionSnapshot::class, AiPolicy::class);
     }
 }

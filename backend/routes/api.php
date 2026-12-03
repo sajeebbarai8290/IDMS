@@ -3,6 +3,10 @@
 use App\Core\Http\Controllers\Api\V1\AdministrativeUnitController;
 use App\Core\Http\Controllers\Api\V1\AuthController;
 use App\Core\Http\Controllers\Api\V1\HealthController;
+use App\Modules\Ai\Controllers\Api\V1\AiAssistantController;
+use App\Modules\Ai\Controllers\Api\V1\AiDashboardController;
+use App\Modules\Ai\Controllers\Api\V1\AiGovernanceController;
+use App\Modules\Ai\Controllers\Api\V1\AiReportController;
 use App\Modules\Audit\Controllers\Api\V1\AuditDashboardController;
 use App\Modules\Audit\Controllers\Api\V1\AuditLogController;
 use App\Modules\Audit\Controllers\Api\V1\AuditReportController;
@@ -621,6 +625,10 @@ Route::prefix('v1')->group(function () {
 
         // 17. Module 15: Reporting & Analytics (report.*)
         Route::prefix('reports')->group(function () {
+            Route::get('/central-dashboard', [ReportingDashboardController::class, 'centralDashboard'])->name('api.v1.reports.central_dashboard');
+            Route::get('/realtime', [ReportingDashboardController::class, 'realtime'])->name('api.v1.reports.realtime');
+            Route::post('/ai-query', [ReportingDashboardController::class, 'aiQuery'])->name('api.v1.reports.ai_query');
+
             Route::get('/dashboard', [ReportingDashboardController::class, 'summary'])->name('api.v1.reports.dashboard');
             Route::get('/lookups', [ReportingDashboardController::class, 'lookups'])->name('api.v1.reports.lookups');
             Route::get('/geographical', [ReportingDashboardController::class, 'geographical'])->name('api.v1.reports.geographical');
@@ -639,6 +647,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/sitreps/{sitrep}', [SitrepController::class, 'show'])->whereUuid('sitrep')->name('api.v1.reports.sitreps.show');
 
             Route::get('/exports', [ReportExportController::class, 'index'])->name('api.v1.reports.exports.index');
+            Route::get('/exports/audit-logs', [ReportExportController::class, 'auditLogs'])->name('api.v1.reports.exports.audit_logs');
             Route::post('/exports', [ReportExportController::class, 'store'])->name('api.v1.reports.exports.store');
             Route::get('/exports/{export}', [ReportExportController::class, 'show'])->whereUuid('export')->name('api.v1.reports.exports.show');
             Route::get('/exports/{export}/download', [ReportExportController::class, 'download'])->whereUuid('export')->name('api.v1.reports.exports.download');
@@ -695,6 +704,29 @@ Route::prefix('v1')->group(function () {
             Route::post('/geofences', [GisGeofenceController::class, 'store'])->name('api.v1.gis.geofences.store');
             Route::post('/geofences/check-point', [GisGeofenceController::class, 'checkPoint'])->name('api.v1.gis.geofences.check_point');
             Route::delete('/geofences/{geofence}', [GisGeofenceController::class, 'destroy'])->whereUuid('geofence')->name('api.v1.gis.geofences.destroy');
+        });
+
+        // 20. Module 17: Artificial Intelligence Features (ai.*)
+        Route::prefix('ai')->group(function () {
+            Route::get('/status', [AiGovernanceController::class, 'status'])->name('api.v1.ai.status');
+            Route::get('/config', [AiGovernanceController::class, 'showConfig'])->name('api.v1.ai.config.show');
+            Route::put('/config', [AiGovernanceController::class, 'updateConfig'])->name('api.v1.ai.config.update');
+
+            Route::get('/dashboard', [AiDashboardController::class, 'dashboard'])->name('api.v1.ai.dashboard');
+            Route::get('/analysis', [AiDashboardController::class, 'analysis'])->name('api.v1.ai.analysis');
+            Route::get('/predictions', [AiDashboardController::class, 'predictions'])->name('api.v1.ai.predictions');
+            Route::get('/snapshots', [AiDashboardController::class, 'snapshots'])->name('api.v1.ai.snapshots.index');
+            Route::post('/snapshots/{snapshot}/acknowledge', [AiDashboardController::class, 'acknowledgeSnapshot'])->whereUuid('snapshot')->name('api.v1.ai.snapshots.acknowledge');
+
+            Route::post('/query', [AiAssistantController::class, 'query'])->name('api.v1.ai.query');
+            Route::get('/queries', [AiAssistantController::class, 'history'])->name('api.v1.ai.queries.index');
+
+            Route::get('/reports', [AiReportController::class, 'index'])->name('api.v1.ai.reports.index');
+            Route::post('/reports', [AiReportController::class, 'store'])->name('api.v1.ai.reports.store');
+            Route::get('/reports/{aiReport}', [AiReportController::class, 'show'])->whereUuid('aiReport')->name('api.v1.ai.reports.show');
+            Route::post('/reports/{aiReport}/submit-review', [AiReportController::class, 'submitReview'])->whereUuid('aiReport')->name('api.v1.ai.reports.submit_review');
+            Route::post('/reports/{aiReport}/approve', [AiReportController::class, 'approve'])->whereUuid('aiReport')->name('api.v1.ai.reports.approve');
+            Route::post('/reports/{aiReport}/reject', [AiReportController::class, 'reject'])->whereUuid('aiReport')->name('api.v1.ai.reports.reject');
         });
 
         // Administrative Overview Scenarios

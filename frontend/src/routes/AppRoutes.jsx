@@ -146,6 +146,12 @@ import AuditReportsPage from '../modules/audit/pages/AuditReportsPage';
 // GIS Subsystem
 import GisDashboardPage from '../modules/gis/pages/GisDashboardPage';
 
+// Module 17: Artificial Intelligence Features Pages
+import AiDecisionDashboardPage from '../modules/ai/pages/AiDecisionDashboardPage';
+import AiAssistantPage from '../modules/ai/pages/AiAssistantPage';
+import AiReportsPage from '../modules/ai/pages/AiReportsPage';
+import AiGovernanceConfigPage from '../modules/ai/pages/AiGovernanceConfigPage';
+
 export const AppRoutes = () => {
   return (
     <Routes>
@@ -904,6 +910,12 @@ export const AppRoutes = () => {
 
       {/* Centralized GIS Subsystem */}
       <Route path="/gis/dashboard" element={<ProtectedRoute><MainLayout><GisDashboardPage /></MainLayout></ProtectedRoute>} />
+
+      {/* Module 17: Artificial Intelligence Features Routes */}
+      <Route path="/ai/dashboard" element={<ProtectedRoute><MainLayout><AiDecisionDashboardPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/ai/assistant" element={<ProtectedRoute><MainLayout><AiAssistantPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/ai/reports" element={<ProtectedRoute><MainLayout><AiReportsPage /></MainLayout></ProtectedRoute>} />
+      <Route path="/ai/governance" element={<ProtectedRoute><MainLayout><AiGovernanceConfigPage /></MainLayout></ProtectedRoute>} />
 
       {/* Root Redirection */}
       <Route path="/" element={<Navigate to="/dashboard" replace />} />

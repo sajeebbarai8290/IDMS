@@ -7,7 +7,8 @@ import Loader from '../../../components/common/Loader';
 import AlertBanner from '../../../components/common/AlertBanner';
 import EmptyState from '../../../components/common/EmptyState';
 import ReportingFilterBar from '../components/ReportingFilterBar';
-import { CompletenessBanner, ReportMetadataBar } from '../components/AnalyticsCharts';
+import ExportToolbar from '../components/ExportToolbar';
+import { CompletenessBanner, PaginationBar, ReportMetadataBar } from '../components/AnalyticsCharts';
 import {
   canExportAnalytics,
   formatReportingApiError,
@@ -207,19 +208,10 @@ export const ReportBuilderPage = () => {
           )}
 
           {canExportAnalytics(user) && (
-            <div className="btn-group btn-group-sm">
-              {['PDF', 'XLSX', 'CSV', 'DOCX'].map((fmt) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  className="btn btn-outline-success"
-                  disabled={exportMutation.isPending}
-                  onClick={() => exportMutation.mutate(fmt)}
-                >
-                  {fmt}
-                </button>
-              ))}
-            </div>
+            <ExportToolbar
+              onExport={(fmt) => exportMutation.mutate(fmt)}
+              disabled={exportMutation.isPending}
+            />
           )}
         </div>
       </div>
@@ -345,37 +337,6 @@ export const ReportBuilderPage = () => {
               <span className="fw-semibold">
                 {t(previewData.report_label_bn, previewData.report_label_en)} ({previewData.total_rows} {t('সারি', 'rows')})
               </span>
-              {previewData.pagination && previewData.pagination.last_page > 1 && (
-                <div className="btn-group btn-group-sm">
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    disabled={page <= 1}
-                    onClick={() => {
-                      const next = page - 1;
-                      setPage(next);
-                      previewMutation.mutate(next);
-                    }}
-                  >
-                    {t('পূর্ববর্তী', 'Prev')}
-                  </button>
-                  <span className="btn btn-light disabled">
-                    {previewData.pagination.current_page} / {previewData.pagination.last_page}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    disabled={page >= previewData.pagination.last_page}
-                    onClick={() => {
-                      const next = page + 1;
-                      setPage(next);
-                      previewMutation.mutate(next);
-                    }}
-                  >
-                    {t('পরবর্তী', 'Next')}
-                  </button>
-                </div>
-              )}
             </div>
 
             {previewData.rows?.length === 0 ? (
@@ -383,26 +344,35 @@ export const ReportBuilderPage = () => {
                 <EmptyState message={t('নির্বাচিত ফিল্টারে কোনো তথ্য পাওয়া যায়নি।', 'No rows match the selected filters.')} />
               </div>
             ) : (
-              <div className="table-responsive">
-                <table className="table table-hover align-middle mb-0 small">
-                  <thead className="table-light">
-                    <tr>
-                      {previewData.columns.map((col) => (
-                        <th key={col.key}>{t(col.label_bn, col.label_en)}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {previewData.rows.map((row, rIdx) => (
-                      <tr key={rIdx}>
+              <>
+                <div className="table-responsive">
+                  <table className="table table-hover align-middle mb-0 small">
+                    <thead className="table-light">
+                      <tr>
                         {previewData.columns.map((col) => (
-                          <td key={col.key}>{String(row[col.key] ?? '')}</td>
+                          <th key={col.key}>{t(col.label_bn, col.label_en)}</th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {previewData.rows.map((row, rIdx) => (
+                        <tr key={rIdx}>
+                          {previewData.columns.map((col) => (
+                            <td key={col.key}>{String(row[col.key] ?? '')}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <PaginationBar
+                  pagination={previewData.pagination}
+                  onPageChange={(nextPage) => {
+                    setPage(nextPage);
+                    previewMutation.mutate(nextPage);
+                  }}
+                />
+              </>
             )}
           </div>
         </>

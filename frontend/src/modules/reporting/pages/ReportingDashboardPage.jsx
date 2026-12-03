@@ -7,8 +7,10 @@ import { useLanguage } from '../../../contexts/LanguageContext';
 import Loader from '../../../components/common/Loader';
 import AlertBanner from '../../../components/common/AlertBanner';
 import ReportingFilterBar from '../components/ReportingFilterBar';
+import ExportToolbar from '../components/ExportToolbar';
 import {
   CompletenessBanner,
+  DonutBreakdownChart,
   HorizontalBarChart,
   ReportMetadataBar,
 } from '../components/AnalyticsCharts';
@@ -24,11 +26,17 @@ import {
 const EMPTY_FILTERS = {
   disaster_category: '',
   disaster_event_id: '',
-  administrative_unit_id: '',
+  division_id: '',
+  district_id: '',
+  upazila_id: '',
+  union_id: '',
   organization_id: '',
   beneficiary_category: '',
+  beneficiary_status: '',
   project_id: '',
+  project_status: '',
   relief_category_id: '',
+  relief_status: '',
   assessment_status: '',
   date_from: '',
   date_to: '',
@@ -148,20 +156,10 @@ export const ReportingDashboardPage = () => {
             {t(canGenerateSitrep(user) ? 'সিটরেপ তৈরি ও তালিকা' : 'সিটরেপ তালিকা', 'SitReps')}
           </Link>
           {canExportAnalytics(user) && (
-            <div className="btn-group btn-group-sm">
-              <button type="button" className="btn btn-success" disabled={exportMutation.isPending} onClick={() => exportMutation.mutate('PDF')}>
-                PDF
-              </button>
-              <button type="button" className="btn btn-outline-success" disabled={exportMutation.isPending} onClick={() => exportMutation.mutate('XLSX')}>
-                Excel
-              </button>
-              <button type="button" className="btn btn-outline-success" disabled={exportMutation.isPending} onClick={() => exportMutation.mutate('CSV')}>
-                CSV
-              </button>
-              <button type="button" className="btn btn-outline-success" disabled={exportMutation.isPending} onClick={() => exportMutation.mutate('DOCX')}>
-                Word
-              </button>
-            </div>
+            <ExportToolbar
+              onExport={(fmt) => exportMutation.mutate(fmt)}
+              disabled={exportMutation.isPending}
+            />
           )}
         </div>
       </div>
@@ -316,6 +314,27 @@ export const ReportingDashboardPage = () => {
             </div>
             <div className="card-body">
               <HorizontalBarChart items={vulnerabilityBars} />
+            </div>
+          </div>
+        </div>
+
+        <div className="col-lg-6">
+          <div className="card border-0 shadow-sm h-100">
+            <div className="card-header bg-white fw-semibold">
+              <i className="bi bi-person-vcard-fill text-info me-2"></i>
+              {t('এনআইডি যাচাই পরিসংখ্যান (M02)', 'NID Verification Breakdown (M02)')}
+            </div>
+            <div className="card-body">
+              <DonutBreakdownChart
+                segments={[
+                  { label: t('যাচাইকৃত', 'Verified'), value: modules.nid?.verified_count ?? 0, color: '#198754' },
+                  { label: t('অপেক্ষমাণ', 'Pending'), value: (modules.nid?.pending_count ?? 0) + (modules.nid?.processing_count ?? 0), color: '#0dcaf0' },
+                  { label: t('ম্যানুয়াল পর্যালোচনা', 'Manual Review'), value: modules.nid?.manual_review_required_count ?? 0, color: '#ffc107' },
+                  { label: t('ব্যর্থ', 'Failed'), value: modules.nid?.failed_count ?? 0, color: '#dc3545' },
+                ]}
+                centerValue={`${modules.nid?.verification_rate_pct ?? 0}%`}
+                centerLabel={t('যাচাই হার', 'Verified')}
+              />
             </div>
           </div>
         </div>
