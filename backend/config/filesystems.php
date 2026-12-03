@@ -43,6 +43,13 @@ return [
             'throw' => false,
         ],
 
+        'reports_private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/reports'),
+            'visibility' => 'private',
+            'throw' => false,
+        ],
+
         'gov_object_store' => [
             'driver' => env('GOV_DOCUMENT_DISK_DRIVER', 's3'),
             'key' => env('GOV_OBJECT_STORE_KEY', env('AWS_ACCESS_KEY_ID')),

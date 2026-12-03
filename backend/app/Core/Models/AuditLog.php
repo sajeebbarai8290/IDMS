@@ -2,20 +2,25 @@
 
 namespace App\Core\Models;
 
+use App\Core\Services\AuditService;
+use App\Core\Traits\HasJurisdictionScope;
+use App\Modules\UserManagement\Models\Organization;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 /**
  * Class AuditLog
  *
- * Immutable ledger of state mutations, administrative decisions, and PII accesses.
+ * Append-only, tamper-evident ledger of system activities, state mutations,
+ * administrative decisions, security events, and PII accesses.
  *
  * @package App\Core\Models
  */
 class AuditLog extends Model
 {
-    use HasUuids;
+    use HasUuids, HasJurisdictionScope;
 
     protected $table = 'audit.audit_logs';
 
@@ -31,14 +36,27 @@ class AuditLog extends Model
     protected $fillable = [
         'id',
         'user_id',
+        'keycloak_sub',
         'action_name',
+        'module_code',
+        'event_type',
+        'severity',
         'auditable_type',
         'auditable_id',
         'administrative_unit_id',
+        'organization_id',
         'old_values',
         'new_values',
+        'changed_fields',
+        'summary',
+        'reason',
+        'metadata',
         'ip_address',
         'user_agent',
+        'correlation_id',
+        'sequence_no',
+        'previous_checksum_sha256',
+        'checksum_sha256',
         'created_at',
     ];
 
@@ -47,8 +65,22 @@ class AuditLog extends Model
         return [
             'old_values' => 'array',
             'new_values' => 'array',
+            'changed_fields' => 'array',
+            'metadata' => 'array',
+            'sequence_no' => 'integer',
             'created_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new LogicException('Audit logs are immutable and cannot be modified.');
+        });
+
+        static::deleting(function () {
+            throw new LogicException('Audit logs are append-only and cannot be deleted.');
+        });
     }
 
     public function user(): BelongsTo
@@ -61,8 +93,15 @@ class AuditLog extends Model
         return $this->belongsTo(AdministrativeUnit::class, 'administrative_unit_id');
     }
 
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class, 'organization_id');
+    }
+
     /**
-     * Helper to quickly record an audit log entry.
+     * Backward-compatible static helper delegating to centralized AuditService.
+     *
+     * @param array<string, mixed> $options
      */
     public static function log(
         string $actionName,
@@ -71,25 +110,18 @@ class AuditLog extends Model
         ?array $oldValues = null,
         ?array $newValues = null,
         ?User $user = null,
-        ?string $administrativeUnitId = null
+        ?string $administrativeUnitId = null,
+        array $options = []
     ): self {
-        $currentUser = $user ?? auth()->user();
-        $resolvedUnitId = $administrativeUnitId ?? $currentUser?->administrative_unit_id;
-        if ($resolvedUnitId && !AdministrativeUnit::whereKey($resolvedUnitId)->exists()) {
-            $resolvedUnitId = null;
-        }
-
-        return self::create([
-            'user_id' => $currentUser?->id,
-            'action_name' => $actionName,
-            'auditable_type' => $auditableType,
-            'auditable_id' => $auditableId,
-            'administrative_unit_id' => $resolvedUnitId,
-            'old_values' => $oldValues,
-            'new_values' => $newValues,
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'created_at' => now(),
-        ]);
+        return app(AuditService::class)->record(
+            $actionName,
+            $auditableType,
+            $auditableId,
+            $oldValues,
+            $newValues,
+            $user,
+            $administrativeUnitId,
+            $options
+        );
     }
 }

@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
             WorkflowSeeder::class,
             NotificationSeeder::class,
             DocumentSeeder::class,
+            ReportingSeeder::class,
         ]);
     }
 }

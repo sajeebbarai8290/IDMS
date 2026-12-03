@@ -3,6 +3,9 @@
 use App\Core\Http\Controllers\Api\V1\AdministrativeUnitController;
 use App\Core\Http\Controllers\Api\V1\AuthController;
 use App\Core\Http\Controllers\Api\V1\HealthController;
+use App\Modules\Audit\Controllers\Api\V1\AuditDashboardController;
+use App\Modules\Audit\Controllers\Api\V1\AuditLogController;
+use App\Modules\Audit\Controllers\Api\V1\AuditReportController;
 use App\Modules\Beneficiary\Controllers\Api\V1\BeneficiaryDashboardController;
 use App\Modules\Beneficiary\Controllers\Api\V1\DuplicateDetectionController;
 use App\Modules\Beneficiary\Controllers\Api\V1\EligibilityController;
@@ -19,6 +22,10 @@ use App\Modules\Disaster\Controllers\Api\V1\DisasterController;
 use App\Modules\Document\Controllers\Api\V1\DocumentCategoryController;
 use App\Modules\Document\Controllers\Api\V1\DocumentController;
 use App\Modules\Document\Controllers\Api\V1\DocumentDashboardController;
+use App\Modules\Reporting\Controllers\Api\V1\ReportBuilderController;
+use App\Modules\Reporting\Controllers\Api\V1\ReportExportController;
+use App\Modules\Reporting\Controllers\Api\V1\ReportingDashboardController;
+use App\Modules\Reporting\Controllers\Api\V1\SitrepController;
 use App\Modules\NidVerification\Controllers\Api\V1\NidVerificationController as ModuleNidVerificationController;
 use App\Modules\Notification\Controllers\Api\V1\AlertController;
 use App\Modules\Notification\Controllers\Api\V1\NotificationDashboardController;
@@ -91,6 +98,7 @@ Route::prefix('v1')->group(function () {
         // 1. Authenticated Profile & Synchronization
         Route::get('/auth/user', [AuthController::class, 'user'])->name('api.v1.auth.user');
         Route::post('/auth/sync', [AuthController::class, 'sync'])->name('api.v1.auth.sync');
+        Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.v1.auth.logout');
         Route::get('/auth/scope-check', [AuthController::class, 'checkScope'])->name('api.v1.auth.scope_check');
 
         // 2. Administrative Hierarchy & Disasters Reference Data
@@ -602,6 +610,51 @@ Route::prefix('v1')->group(function () {
             Route::post('/{document}/archive', [DocumentController::class, 'archive'])->whereUuid('document')->name('api.v1.documents.archive');
             Route::post('/{document}/verify-integrity', [DocumentController::class, 'verifyIntegrity'])->whereUuid('document')->name('api.v1.documents.verify_integrity');
             Route::get('/{document}/history', [DocumentController::class, 'history'])->whereUuid('document')->name('api.v1.documents.history');
+        });
+
+        // 17. Module 15: Reporting & Analytics (report.*)
+        Route::prefix('reports')->group(function () {
+            Route::get('/dashboard', [ReportingDashboardController::class, 'summary'])->name('api.v1.reports.dashboard');
+            Route::get('/lookups', [ReportingDashboardController::class, 'lookups'])->name('api.v1.reports.lookups');
+            Route::get('/geographical', [ReportingDashboardController::class, 'geographical'])->name('api.v1.reports.geographical');
+            Route::get('/time-series', [ReportingDashboardController::class, 'timeSeries'])->name('api.v1.reports.time_series');
+
+            Route::get('/builder/schema', [ReportBuilderController::class, 'schema'])->name('api.v1.reports.builder.schema');
+            Route::post('/builder/preview', [ReportBuilderController::class, 'preview'])->name('api.v1.reports.builder.preview');
+            Route::get('/configurations', [ReportBuilderController::class, 'index'])->name('api.v1.reports.configurations.index');
+            Route::post('/configurations', [ReportBuilderController::class, 'store'])->name('api.v1.reports.configurations.store');
+            Route::get('/configurations/{configuration}', [ReportBuilderController::class, 'show'])->whereUuid('configuration')->name('api.v1.reports.configurations.show');
+            Route::put('/configurations/{configuration}', [ReportBuilderController::class, 'update'])->whereUuid('configuration')->name('api.v1.reports.configurations.update');
+            Route::delete('/configurations/{configuration}', [ReportBuilderController::class, 'destroy'])->whereUuid('configuration')->name('api.v1.reports.configurations.destroy');
+
+            Route::get('/sitreps', [SitrepController::class, 'index'])->name('api.v1.reports.sitreps.index');
+            Route::post('/sitreps/generate', [SitrepController::class, 'generate'])->name('api.v1.reports.sitreps.generate');
+            Route::get('/sitreps/{sitrep}', [SitrepController::class, 'show'])->whereUuid('sitrep')->name('api.v1.reports.sitreps.show');
+
+            Route::get('/exports', [ReportExportController::class, 'index'])->name('api.v1.reports.exports.index');
+            Route::post('/exports', [ReportExportController::class, 'store'])->name('api.v1.reports.exports.store');
+            Route::get('/exports/{export}', [ReportExportController::class, 'show'])->whereUuid('export')->name('api.v1.reports.exports.show');
+            Route::get('/exports/{export}/download', [ReportExportController::class, 'download'])->whereUuid('export')->name('api.v1.reports.exports.download');
+        });
+
+        // 18. Module 16: Centralized Audit Trail (audit.*)
+        Route::prefix('audit')->group(function () {
+            Route::get('/dashboard', [AuditDashboardController::class, 'summary'])->name('api.v1.audit.dashboard');
+            Route::get('/lookups', [AuditDashboardController::class, 'lookups'])->name('api.v1.audit.lookups');
+            Route::post('/integrity/verify', [AuditDashboardController::class, 'verifyIntegrity'])->name('api.v1.audit.integrity.verify');
+
+            Route::get('/logs', [AuditLogController::class, 'index'])->name('api.v1.audit.logs.index');
+            Route::get('/logs/pii-access', [AuditLogController::class, 'piiAccessLogs'])->name('api.v1.audit.logs.pii_access');
+            Route::get('/logs/{auditLog}', [AuditLogController::class, 'show'])->whereUuid('auditLog')->name('api.v1.audit.logs.show');
+            Route::match(['put', 'patch'], '/logs/{auditLog}', [AuditLogController::class, 'update'])->whereUuid('auditLog')->name('api.v1.audit.logs.update');
+            Route::delete('/logs/{auditLog}', [AuditLogController::class, 'destroy'])->whereUuid('auditLog')->name('api.v1.audit.logs.destroy');
+
+            Route::get('/reports/user-activity', [AuditReportController::class, 'userActivity'])->name('api.v1.audit.reports.user_activity');
+            Route::get('/reports/administrative-activity', [AuditReportController::class, 'administrativeActivity'])->name('api.v1.audit.reports.administrative_activity');
+            Route::get('/reports/record-modification', [AuditReportController::class, 'recordModification'])->name('api.v1.audit.reports.record_modification');
+            Route::get('/reports/approval-history', [AuditReportController::class, 'approvalHistory'])->name('api.v1.audit.reports.approval_history');
+            Route::get('/reports/security-events', [AuditReportController::class, 'securityEvents'])->name('api.v1.audit.reports.security_events');
+            Route::post('/export', [AuditReportController::class, 'export'])->name('api.v1.audit.export');
         });
 
         // Administrative Overview Scenarios

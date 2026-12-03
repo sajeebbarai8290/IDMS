@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Core\Models\AuditLog;
 use App\Core\Models\User;
+use App\Modules\Audit\Policies\AuditPolicy;
 use App\Modules\Beneficiary\Models\Household;
 use App\Modules\UserManagement\Adapters\KeycloakAdminHttpAdapter;
 use App\Modules\UserManagement\Adapters\MockKeycloakAdminAdapter;
@@ -25,6 +27,12 @@ use App\Modules\Document\Contracts\VirusScannerInterface;
 use App\Modules\Document\Models\Document;
 use App\Modules\Document\Models\DocumentCategory;
 use App\Modules\Document\Policies\DocumentPolicy;
+use App\Modules\Reporting\Contracts\PdfRendererInterface;
+use App\Modules\Reporting\Models\ReportConfiguration;
+use App\Modules\Reporting\Models\ReportExport;
+use App\Modules\Reporting\Models\SituationReport;
+use App\Modules\Reporting\Policies\ReportingPolicy;
+use App\Modules\Reporting\Services\Exporters\NativePdfRenderer;
 use App\Modules\Volunteer\Models\Volunteer;
 use App\Modules\Volunteer\Models\VolunteerAttendance;
 use App\Modules\Volunteer\Models\VolunteerCategory;
@@ -171,6 +179,8 @@ class AppServiceProvider extends ServiceProvider
 
             return $app->make(MockVirusScannerAdapter::class);
         });
+
+        $this->app->bind(PdfRendererInterface::class, NativePdfRenderer::class);
     }
 
     /**
@@ -228,5 +238,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Alert::class, NotificationPolicy::class);
         Gate::policy(Document::class, DocumentPolicy::class);
         Gate::policy(DocumentCategory::class, DocumentPolicy::class);
+        Gate::policy(ReportConfiguration::class, ReportingPolicy::class);
+        Gate::policy(ReportExport::class, ReportingPolicy::class);
+        Gate::policy(SituationReport::class, ReportingPolicy::class);
+        Gate::policy(AuditLog::class, AuditPolicy::class);
     }
 }

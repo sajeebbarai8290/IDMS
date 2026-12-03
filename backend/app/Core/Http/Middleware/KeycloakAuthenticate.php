@@ -2,7 +2,9 @@
 
 namespace App\Core\Http\Middleware;
 
+use App\Core\Models\User;
 use App\Core\Security\KeycloakJwtService;
+use App\Core\Services\AuditService;
 use App\Core\Services\UserSynchronizationService;
 use Closure;
 use Illuminate\Auth\AuthenticationException;
@@ -73,6 +75,27 @@ class KeycloakAuthenticate
 
         // Enforce local account lifecycle status (reject SUSPENDED, DEACTIVATED, LOCKED, PENDING)
         if (!$user->isOperationalActive()) {
+            try {
+                app(AuditService::class)->record(
+                    'SECURITY_ACCOUNT_ACCESS_BLOCKED',
+                    User::class,
+                    $user->exists ? $user->id : null,
+                    null,
+                    ['account_status' => $user->account_status ?? 'DEACTIVATED'],
+                    $user->exists ? $user : null,
+                    $user->administrative_unit_id,
+                    [
+                        'module_code' => 'auth',
+                        'event_type' => AuditService::EVENT_SECURITY,
+                        'severity' => AuditService::SEVERITY_HIGH,
+                        'keycloak_sub' => $sub,
+                        'summary' => "Blocked API access for restricted account ({$user->account_status}).",
+                    ]
+                );
+            } catch (Throwable) {
+                // Never mask 403 security response if audit write fails
+            }
+
             return response()->json([
                 'success' => false,
                 'error' => [
@@ -102,6 +125,27 @@ class KeycloakAuthenticate
             }
 
             if (!$hasAllowedRole) {
+                try {
+                    app(AuditService::class)->record(
+                        'SECURITY_ROLE_FORBIDDEN',
+                        User::class,
+                        $user->exists ? $user->id : null,
+                        null,
+                        ['required_role' => $requiredRole],
+                        $user->exists ? $user : null,
+                        $user->administrative_unit_id,
+                        [
+                            'module_code' => 'auth',
+                            'event_type' => AuditService::EVENT_SECURITY,
+                            'severity' => AuditService::SEVERITY_HIGH,
+                            'keycloak_sub' => $sub,
+                            'summary' => "Role gate denied access; required '{$requiredRole}'.",
+                        ]
+                    );
+                } catch (Throwable) {
+                    // Never mask 403 response
+                }
+
                 return response()->json([
                     'success' => false,
                     'error' => [

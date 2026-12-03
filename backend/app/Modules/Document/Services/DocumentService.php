@@ -836,6 +836,29 @@ class DocumentService
             ['version_number' => $targetVersion?->version_number ?? $document->current_version_number]
         );
 
+        if ($document->is_confidential || in_array($document->classification, [Document::CLASS_CONFIDENTIAL, Document::CLASS_RESTRICTED], true)) {
+            AuditLog::log(
+                $inline ? 'DOCUMENT_SENSITIVE_PREVIEWED' : 'DOCUMENT_SENSITIVE_DOWNLOADED',
+                Document::class,
+                $document->id,
+                null,
+                [
+                    'document_no' => $document->document_no,
+                    'classification' => $document->classification,
+                    'version_number' => $targetVersion?->version_number ?? $document->current_version_number,
+                    'access_mode' => $inline ? 'PREVIEW' : 'DOWNLOAD',
+                ],
+                $actor,
+                $document->administrative_unit_id,
+                [
+                    'organization_id' => $document->organization_id ?? $actor->organization_id,
+                    'module_code' => 'document',
+                    'event_type' => \App\Core\Services\AuditService::EVENT_DOCUMENT_ACCESS,
+                    'severity' => \App\Core\Services\AuditService::SEVERITY_HIGH,
+                ]
+            );
+        }
+
         return $this->storage->streamResponse($disk, $path, $filename, $mime, $inline);
     }
 
@@ -867,6 +890,29 @@ class DocumentService
             DocumentAccessLog::ACTION_SIGNED_URL_ISSUED,
             ['ttl_minutes' => $ttlMinutes, 'expires_at' => $expiresAt->toIso8601String()]
         );
+
+        if ($document->is_confidential || in_array($document->classification, [Document::CLASS_CONFIDENTIAL, Document::CLASS_RESTRICTED], true)) {
+            AuditLog::log(
+                'DOCUMENT_SENSITIVE_SIGNED_URL_ISSUED',
+                Document::class,
+                $document->id,
+                null,
+                [
+                    'document_no' => $document->document_no,
+                    'classification' => $document->classification,
+                    'ttl_minutes' => $ttlMinutes,
+                    'inline' => $inline,
+                ],
+                $actor,
+                $document->administrative_unit_id,
+                [
+                    'organization_id' => $document->organization_id ?? $actor->organization_id,
+                    'module_code' => 'document',
+                    'event_type' => \App\Core\Services\AuditService::EVENT_DOCUMENT_ACCESS,
+                    'severity' => \App\Core\Services\AuditService::SEVERITY_HIGH,
+                ]
+            );
+        }
 
         return [
             'url' => $signedUrl,

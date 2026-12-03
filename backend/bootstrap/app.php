@@ -1,5 +1,6 @@
 <?php
 
+use App\Core\Http\Middleware\CorrelationIdMiddleware;
 use App\Core\Http\Middleware\KeycloakAuthenticate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -21,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: 'api',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->appendToGroup('api', [
+            CorrelationIdMiddleware::class,
+        ]);
+
         $middleware->alias([
             'keycloak.auth' => KeycloakAuthenticate::class,
             'role' => \App\Core\Http\Middleware\RequireRole::class,

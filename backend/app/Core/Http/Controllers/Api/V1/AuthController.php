@@ -2,7 +2,9 @@
 
 namespace App\Core\Http\Controllers\Api\V1;
 
+use App\Core\Models\User;
 use App\Core\Services\AdministrativeScopeService;
+use App\Core\Services\AuditService;
 use App\Core\Services\UserSynchronizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +22,8 @@ class AuthController extends Controller
 {
     public function __construct(
         protected UserSynchronizationService $syncService,
-        protected AdministrativeScopeService $scopeService
+        protected AdministrativeScopeService $scopeService,
+        protected AuditService $auditService
     ) {}
 
     /**
@@ -68,6 +71,26 @@ class AuthController extends Controller
         $claims = $request->attributes->get('jwt_claims', []);
         $user = $this->syncService->syncFromClaims($claims);
 
+        $this->auditService->record(
+            'USER_LOGIN',
+            User::class,
+            $user->id,
+            null,
+            [
+                'role_code' => $user->role_code,
+                'mfa_verified' => (bool) $user->mfa_verified,
+                'auth_method' => 'KEYCLOAK_OIDC',
+            ],
+            $user,
+            $user->administrative_unit_id,
+            [
+                'module_code' => 'auth',
+                'event_type' => AuditService::EVENT_AUTH,
+                'severity' => AuditService::SEVERITY_MEDIUM,
+                'summary' => "User '{$user->email}' authenticated and synchronized session via Keycloak OIDC.",
+            ]
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'User profile and administrative jurisdiction synchronized successfully.',
@@ -79,6 +102,39 @@ class AuthController extends Controller
                 'role' => $user->role_code,
                 'administrative_scope' => $user->getAdministrativeScope(),
             ],
+            'timestamp' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Record user logout event before OIDC end-session redirect.
+     */
+    public function logout(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $this->auditService->record(
+            'USER_LOGOUT',
+            User::class,
+            $user?->id,
+            null,
+            [
+                'role_code' => $user?->role_code,
+                'auth_method' => 'KEYCLOAK_OIDC',
+            ],
+            $user,
+            $user?->administrative_unit_id,
+            [
+                'module_code' => 'auth',
+                'event_type' => AuditService::EVENT_AUTH,
+                'severity' => AuditService::SEVERITY_INFO,
+                'summary' => "User '{$user?->email}' initiated session logout.",
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Logout event recorded.',
             'timestamp' => now()->toIso8601String(),
         ]);
     }
