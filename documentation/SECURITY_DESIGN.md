@@ -167,6 +167,13 @@ flowchart TD
 
 ### 3.2 Backup Execution Schedule
 1. **Continuous WAL Streaming:** PostgreSQL Write-Ahead Logs (WAL) are streamed continuously offsite every 5 minutes.
-2. **Daily Incremental Backups:** Automated nightly incremental database snapshots stored in an encrypted offsite bucket.
-3. **Weekly Full Backups:** Full database image dump with checksum verification every Friday at 02:00 AM UTC.
-4. **Automated Recovery Drills:** Monthly automated restore drills on isolated test environments verifying database integrity and zero corruption.
+2. **Daily Incremental Backups:** Automated nightly incremental database snapshots stored in an encrypted offsite bucket, complemented by automated checksummed `pg_dump -Fc` scripts in [database/backups/](file:///c:/wamp64/www/IDMS/database/backups/README.md) (`backup_idms.sh` / `backup_idms.ps1`).
+3. **Weekly Full Backups:** Full database image dump with `.sha256` checksum and `.manifest.json` verification every Friday at 02:00 AM UTC.
+4. **Automated Recovery Drills:** Automated isolated restore verification drills (`verify_backup_restore.sh` / `verify_backup_restore.ps1`) validating all 15 PostgreSQL schemas, PostGIS extension health, and `audit.audit_logs` append-only immutability triggers (`trg_prevent_audit_log_mutation`).
+
+---
+
+## 4. Security Hardening Controls (Phase 1 & Phase 2 Baseline)
+- **Fail-Closed Authentication & Jurisdiction Scoping:** `KeycloakJwtService` requires exact issuer match and mandatory `aud` claims; `KeycloakAuthenticate` rejects token sync failures with `401`; `User`, `AdministrativeScopeService`, `Household`, `DisasterPolicy`, and `GeoServerService` fail closed (`UNASSIGNED`/`1=0`/`EXCLUDE`) when officers lack assigned administrative scope; `ROLE_SUPER_ADMIN` is explicitly blocked from beneficiary CRUD/PII/NID initiation and the `beneficiaries` GIS layer.
+- **Separation of Duties & External Partner Anonymization:** `HouseholdPolicy::finalApprove()` and `BeneficiaryVerificationService` enforce 4-eye non-self-approval and jurisdictional bounds across approval, store, update, and batch import/export; `ROLE_EXTERNAL_PARTNER` is restricted to `APPROVED`, PII-redacted datasets.
+- **API Rate Limiting, Audit Concurrency & Export Sanitization:** Redis-backed `RateLimiter` (`300/min` API, `10/min` auth) with `429` JSON error forwarding; PostgreSQL `pg_advisory_xact_lock` + `lockForUpdate()` serializing audit SHA-256 hash-chain sequences; `SpreadsheetSanitizer` neutralizing formula prefixes across CSV/XLSX exports.

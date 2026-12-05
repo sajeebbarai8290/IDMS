@@ -175,7 +175,7 @@ class ReportingDashboardController extends Controller
                     ReliefRequisition::STATUSES,
                     ReliefAllocation::STATUSES
                 ))),
-                'project_statuses' => Project::STATUSES,
+                'project_statuses' => Project::LIFECYCLE_STATUSES,
                 'report_types' => ReportConfiguration::REPORT_TYPES,
                 'time_granularities' => ReportConfiguration::TIME_GRANULARITIES,
                 'export_formats' => ['PDF', 'XLSX', 'CSV', 'DOCX'],

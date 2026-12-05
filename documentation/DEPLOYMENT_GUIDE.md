@@ -150,6 +150,8 @@ Strict configuration enforcement via `.env` files:
 - `GEOSERVER_URL=https://gis.modmr.gov.bd/geoserver`
 - `NID_VERIFICATION_ADAPTER=mock` (in staging/dev) or `porichoy_live` (in production)
 - `SMS_GATEWAY_ADAPTER=mock` (in dev) or `teletalk_live` (in production)
+- `TRUSTED_PROXIES=127.0.0.1` (comma-separated Nginx/WAF ingress IPs or CIDRs; backend fails closed if omitted)
+- `DB_SCHEMA=public,core,beneficiary,disaster,damage,logistics,distribution,project,volunteer,workflow,notification,document,audit,gis,analytics,ai`
 
 ---
 
@@ -162,14 +164,16 @@ When provisioning new environments:
    CREATE EXTENSION IF NOT EXISTS "postgis";
    CREATE EXTENSION IF NOT EXISTS "pgcrypto";
    ```
-2. Create dedicated schemas:
-   ```sql
-   CREATE SCHEMA IF NOT EXISTS core;
-   CREATE SCHEMA IF NOT EXISTS beneficiary;
-   CREATE SCHEMA IF NOT EXISTS disaster;
-   CREATE SCHEMA IF NOT EXISTS logistics;
-   CREATE SCHEMA IF NOT EXISTS volunteer;
-   CREATE SCHEMA IF NOT EXISTS analytics;
-   ```
-3. Run Laravel migrations sequentially per approved module roadmap.
-4. Execute base seeders for Bangladesh Administrative Boundaries (`Division`, `District`, `Upazila`, `Union`).
+2. Create dedicated schemas across all 17 domain modules and GIS/Analytics/AI layers (`core`, `beneficiary`, `disaster`, `damage`, `logistics`, `distribution`, `project`, `volunteer`, `workflow`, `notification`, `document`, `audit`, `gis`, `analytics`, `ai`).
+3. Run Laravel migrations sequentially (`php artisan migrate`) and seed base Bangladesh Administrative Boundaries (`Division`, `District`, `Upazila`, `Union`) plus RBAC role matrices.
+
+---
+
+## 5. Hardened Reverse Proxy & Automated BCDR Procedures
+
+- **Reverse Proxy ([deployment/nginx/idms.conf](file:///c:/wamp64/www/IDMS/deployment/nginx/idms.conf)):** Production configuration enforces HTTP -> HTTPS redirect, TLS 1.2/1.3, HSTS/CSP/`X-Frame-Options: DENY`/`X-Content-Type-Options: nosniff`, Nginx rate-limit zones (`idms_api`, `idms_auth`), static Vite bundle serving (`frontend/dist`), and direct `403` blocking of `/geoserver/` so all spatial requests route through Laravel's authenticated GeoServer proxy.
+- **CORS ([backend/config/cors.php](file:///c:/wamp64/www/IDMS/backend/config/cors.php)):** Restricts methods and headers explicitly, limits localhost origins strictly to `APP_ENV=local`, and permits only `https://*.modmr.gov.bd`.
+- **PostgreSQL Backup & Isolated Verification ([database/backups/](file:///c:/wamp64/www/IDMS/database/backups/README.md)):**
+  - `backup_idms.ps1` / `backup_idms.sh`: Creates compressed `pg_dump -Fc` archives with `.sha256` checksums, `.manifest.json` metadata, offsite replication, and retention pruning.
+  - `restore_idms.ps1` / `restore_idms.sh`: Validates SHA-256 checksums before restore and requires `-ConfirmProductionRestore` / `--confirm-production` to touch `idms_db`.
+  - `verify_backup_restore.ps1` / `verify_backup_restore.sh`: Restores archives into an isolated ephemeral database, verifies all 15 schemas, PostGIS, row counts, and `trg_prevent_audit_log_mutation`, then cleans up automatically.

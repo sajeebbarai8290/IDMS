@@ -1068,6 +1068,12 @@ class ReportingModuleTest extends TestCase
         $this->assertNotEmpty($aiRes->json('data.data_sources'));
         $this->assertTrue(AuditLog::where('action_name', 'AI_ANALYTICS_QUERY')->exists());
 
+        // Reporting lookups must return valid Project::LIFECYCLE_STATUSES
+        $this->withHeader('Authorization', "Bearer {$ministryToken}")
+            ->getJson('/api/v1/reports/lookups')
+            ->assertStatus(200)
+            ->assertJsonPath('data.project_statuses.0', 'PROPOSED');
+
         // Export audit logs endpoint accessible to authorized exporter, blocked for field enumerator
         $this->withHeader('Authorization', "Bearer {$ministryToken}")
             ->postJson('/api/v1/reports/exports', [

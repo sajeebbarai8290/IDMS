@@ -83,8 +83,8 @@ export const StockReceiptPage = () => {
 
   const handleDownloadAttachment = async (receipt) => {
     try {
-      const res = await warehouseApi.downloadReceiptAttachment(receipt.id);
-      triggerWarehouseBlobDownload(res.data, receipt.attachment_original_name || `${receipt.receipt_no}.pdf`);
+      const blob = await warehouseApi.downloadReceiptAttachment(receipt.id);
+      triggerWarehouseBlobDownload(blob, receipt.attachment_original_name || `${receipt.receipt_no}.pdf`);
     } catch (err) {
       setFeedback({ variant: 'danger', message: formatWarehouseApiError(err, t('নথি ডাউনলোড ব্যর্থ।', 'Download failed.')) });
     }

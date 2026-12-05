@@ -90,9 +90,12 @@ class DisasterPolicy
             return true;
         }
 
-        $officerPath = $user->getAdministrativeScope()['ancestry_path'] ?? '/';
-        if ($officerPath === '/' || $officerPath === '') {
+        $officerPath = $user->getAdministrativeScope()['ancestry_path'] ?? '';
+        if ($officerPath === '/') {
             return true;
+        }
+        if ($officerPath === '') {
+            return false;
         }
 
         $normOfficer = rtrim($officerPath, '/') . '/';

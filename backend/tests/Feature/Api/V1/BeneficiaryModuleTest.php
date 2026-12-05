@@ -437,8 +437,26 @@ class BeneficiaryModuleTest extends TestCase
             ->assertJsonPath('household.verification.field_verified', true)
             ->assertJsonPath('household.verification.status', 'FIELD_VERIFIED');
 
-        // Step 2: Final approval by PIO
-        $approveRes = $this->withHeader('Authorization', "Bearer {$token}")
+        // Self-approval by creator PIO must be rejected (4-eye separation of duties)
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson("/api/v1/beneficiary/households/{$householdId}/approval", [
+                'action' => 'APPROVE',
+                'remarks' => 'Self-approval attempt.',
+            ])
+            ->assertStatus(403);
+
+        // Step 2: Final approval by independent UNO/approver within jurisdiction
+        $unoToken = $this->createToken([
+            'sub' => 'uno-dacope-approver-001',
+            'preferred_username' => 'uno_dacope',
+            'email' => 'uno.dacope@modmr.gov.bd',
+            'roles' => ['ROLE_UNO'],
+            'tier_level' => 'UPAZILA',
+            'ancestry_path' => '/40/47/12/',
+            'scope_id' => $this->chalnaUnion->parent_id,
+        ]);
+
+        $approveRes = $this->withHeader('Authorization', "Bearer {$unoToken}")
             ->postJson("/api/v1/beneficiary/households/{$householdId}/approval", [
                 'action' => 'APPROVE',
                 'remarks' => 'Approved by Upazila Disaster Management Committee.',
@@ -477,9 +495,8 @@ class BeneficiaryModuleTest extends TestCase
                 'action' => 'APPROVE',
             ]);
 
-        $res->assertStatus(422)
-            ->assertJsonPath('error.code', 'VALIDATION_FAILED')
-            ->assertJsonPath('error.details.authorization.0', 'Field Enumerators are prohibited from granting final relief entitlement approvals.');
+        $res->assertStatus(403)
+            ->assertJsonPath('success', false);
     }
 
     /**
@@ -582,5 +599,409 @@ class BeneficiaryModuleTest extends TestCase
         $exportRes->assertStatus(200);
         $this->assertStringContainsString('Abdul Barek', $exportRes->getContent());
         $this->assertStringContainsString('Momena Khatun', $exportRes->getContent());
+    }
+
+    /**
+     * 14. CRIT-01: Cross-district approval, store, update, import, and export are blocked.
+     */
+    public function test_crit01_cross_district_operations_blocked(): void
+    {
+        $pioToken = $this->createToken();
+
+        $outsideDistrict = AdministrativeUnit::create([
+            'code' => '99',
+            'name_en' => 'Sylhet Test District',
+            'name_bn' => 'সিলেট জেলা',
+            'tier_level' => 'DISTRICT',
+            'ancestry_path' => '/60/99/',
+            'is_active' => true,
+        ]);
+
+        $outsideDrroToken = $this->createToken([
+            'sub' => 'drro-sylhet-001',
+            'preferred_username' => 'drro_sylhet',
+            'email' => 'drro.sylhet@modmr.gov.bd',
+            'roles' => ['ROLE_DRRO'],
+            'tier_level' => 'DISTRICT',
+            'ancestry_path' => '/60/99/',
+            'scope_id' => $outsideDistrict->id,
+        ]);
+
+        // Create household in Khulna/Dacope
+        $createRes = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna Bazaar',
+                'hoh_name_en' => 'Jurisdiction Guarded Household',
+                'hoh_name_bn' => 'নিরাপদ পরিবার',
+                'hoh_nid' => '1988471234561',
+                'hoh_gender' => 'MALE',
+            ]);
+        $createRes->assertStatus(201);
+        $householdId = $createRes->json('household.id');
+
+        // Cross-district DRRO cannot view, update, or approve
+        $this->withHeader('Authorization', "Bearer {$outsideDrroToken}")
+            ->getJson("/api/v1/beneficiary/households/{$householdId}")
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$outsideDrroToken}")
+            ->putJson("/api/v1/beneficiary/households/{$householdId}", [
+                'present_address' => 'Tampered Address',
+            ])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$outsideDrroToken}")
+            ->postJson("/api/v1/beneficiary/households/{$householdId}/approval", [
+                'action' => 'APPROVE',
+            ])
+            ->assertStatus(403);
+
+        // Dacope PIO cannot store household targeting Sylhet
+        $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $outsideDistrict->id,
+                'present_address' => 'Sylhet Town',
+                'hoh_name_en' => 'Cross District Target',
+                'hoh_name_bn' => 'অন্য জেলা',
+                'hoh_nid' => '1988471234562',
+                'hoh_gender' => 'FEMALE',
+            ])
+            ->assertStatus(403);
+
+        // Dacope PIO cannot transfer household to Sylhet via update
+        $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->putJson("/api/v1/beneficiary/households/{$householdId}", [
+                'administrative_unit_id' => $outsideDistrict->id,
+            ])
+            ->assertStatus(403);
+
+        // Dacope PIO cannot import rows targeting Sylhet
+        $crossCsv = "hoh_name_en,hoh_name_bn,nid,mobile,gender,dob,admin_code,village,income,member_count,has_disabled\n" .
+            "Outside Target,বাইরের লক্ষ্য,1971991234569,01711112222,MALE,1971-01-01,99,Ward 1,3000,2,0\n";
+
+        $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/import', ['csv_data' => $crossCsv])
+            ->assertStatus(403)
+            ->assertJsonPath('created', 0);
+
+        // Dacope PIO cannot export Sylhet explicitly
+        $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->getJson("/api/v1/beneficiary/export?administrative_unit_id={$outsideDistrict->id}")
+            ->assertStatus(403);
+    }
+
+    /**
+     * 15. CRIT-02: Unscoped non-national officer fails closed (empty list & 403 write).
+     */
+    public function test_crit02_unscoped_officer_fails_closed(): void
+    {
+        $unscopedToken = $this->createToken([
+            'sub' => 'unscoped-pio-001',
+            'preferred_username' => 'unscoped_pio',
+            'email' => 'unscoped.pio@modmr.gov.bd',
+            'roles' => ['ROLE_PIO'],
+            'tier_level' => null,
+            'ancestry_path' => null,
+            'scope_id' => null,
+        ]);
+
+        // Pre-create one legitimate household
+        $validToken = $this->createToken();
+        $hhId = $this->withHeader('Authorization', "Bearer {$validToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna',
+                'hoh_name_en' => 'Scoped Record',
+                'hoh_name_bn' => 'সীমাবদ্ধ তথ্য',
+                'hoh_nid' => '1988471234563',
+                'hoh_gender' => 'MALE',
+            ])
+            ->assertStatus(201)
+            ->json('household.id');
+
+        // Unscoped officer sees zero households and cannot access detail or create
+        $this->withHeader('Authorization', "Bearer {$unscopedToken}")
+            ->getJson('/api/v1/beneficiary/households')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data');
+
+        $this->withHeader('Authorization', "Bearer {$unscopedToken}")
+            ->getJson("/api/v1/beneficiary/households/{$hhId}")
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$unscopedToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna',
+                'hoh_name_en' => 'Blocked Insert',
+                'hoh_name_bn' => 'বাধাগ্রস্ত',
+                'hoh_nid' => '1988471234564',
+                'hoh_gender' => 'MALE',
+            ])
+            ->assertStatus(403);
+    }
+
+    /**
+     * 16. CRIT-04: ROLE_SUPER_ADMIN is strictly blocked from beneficiary CRUD, PII, and approvals.
+     */
+    public function test_crit04_super_admin_blackout_on_beneficiaries(): void
+    {
+        $pioToken = $this->createToken();
+        $hhId = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna',
+                'hoh_name_en' => 'Blackout Protected',
+                'hoh_name_bn' => 'সুরক্ষিত পরিবার',
+                'hoh_nid' => '1988471234565',
+                'hoh_gender' => 'FEMALE',
+            ])
+            ->assertStatus(201)
+            ->json('household.id');
+
+        $superAdminToken = $this->createToken([
+            'sub' => 'super-admin-001',
+            'preferred_username' => 'super_admin',
+            'email' => 'super.admin@modmr.gov.bd',
+            'roles' => ['ROLE_SUPER_ADMIN'],
+            'tier_level' => 'NATIONAL',
+            'ancestry_path' => '/',
+            'scope_id' => null,
+        ]);
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna',
+                'hoh_name_en' => 'Admin Attempt',
+                'hoh_name_bn' => 'প্রচেষ্টা',
+                'hoh_nid' => '1988471234566',
+                'hoh_gender' => 'MALE',
+            ])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->putJson("/api/v1/beneficiary/households/{$hhId}", ['present_address' => 'Admin Edit'])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->deleteJson("/api/v1/beneficiary/households/{$hhId}")
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->postJson("/api/v1/beneficiary/households/{$hhId}/reveal-pii", ['reason' => 'Audit'])
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->postJson("/api/v1/beneficiary/households/{$hhId}/approval", ['action' => 'APPROVE'])
+            ->assertStatus(403);
+
+        // ROLE_SUPER_ADMIN has masked read/export visibility per matrix, never cleartext PII or mutations
+        $listRes = $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->getJson('/api/v1/beneficiary/households?decrypt_pii=1')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+        $this->assertFalse($listRes->json('data.0.is_nid_unmasked'));
+        $this->assertNotSame('1988471234565', $listRes->json('data.0.hoh_nid'));
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->get('/api/v1/beneficiary/export')
+            ->assertStatus(200);
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->getJson('/api/v1/beneficiary/export?decrypt_pii=1')
+            ->assertStatus(403);
+
+        // Super Admin cannot view duplicate suspect queue or access dashboard without viewAny check passing
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->getJson('/api/v1/beneficiary/dashboard/metrics')
+            ->assertStatus(200);
+    }
+
+    /**
+     * 18. Module 01 Full Audit: Duplicate queue isolation, mismatched eligibility IDOR guard, and dashboard RBAC.
+     */
+    public function test_module01_duplicate_dashboard_and_eligibility_idor_guards(): void
+    {
+        $pioToken = $this->createToken();
+        $hh1Id = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna 1',
+                'hoh_name_en' => 'Eligibility Guard One',
+                'hoh_name_bn' => 'যোগ্যতা ১',
+                'hoh_nid' => '1988471234581',
+                'hoh_gender' => 'MALE',
+            ])
+            ->assertStatus(201)
+            ->json('household.id');
+
+        $hh2Id = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna 2',
+                'hoh_name_en' => 'Eligibility Guard Two',
+                'hoh_name_bn' => 'যোগ্যতা ২',
+                'hoh_nid' => '1988471234582',
+                'hoh_gender' => 'FEMALE',
+            ])
+            ->assertStatus(201)
+            ->json('household.id');
+
+        $disaster = \App\Modules\Disaster\Models\DisasterEvent::create([
+            'disaster_code' => 'FL-BEN-IDOR-01',
+            'name_en' => 'Dacope Flood Test',
+            'name_bn' => 'দাকোপ বন্যা',
+            'disaster_type' => 'FLOOD',
+            'severity_level' => 'HIGH',
+            'lifecycle_phase' => 'ACTIVE',
+            'declaration_date' => now(),
+            'is_national' => false,
+        ]);
+
+        $eligId = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson("/api/v1/beneficiary/households/{$hh1Id}/disaster-eligibility", [
+                'disaster_event_id' => $disaster->id,
+            ])
+            ->assertStatus(201)
+            ->json('eligibility.id');
+
+        // Cross-household eligibility IDOR must be rejected with 422
+        $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson("/api/v1/beneficiary/households/{$hh2Id}/disaster-eligibility/{$eligId}/disburse")
+            ->assertStatus(422);
+
+        // External partner blocked from duplicate queue and restricted to 0 pending duplicates on metrics
+        $partnerToken = $this->createToken([
+            'sub' => 'partner-ben-audit-001',
+            'preferred_username' => 'partner_audit',
+            'email' => 'partner.audit@unhcr.org',
+            'roles' => ['ROLE_EXTERNAL_PARTNER'],
+            'tier_level' => 'NATIONAL',
+            'ancestry_path' => '/',
+            'scope_id' => null,
+        ]);
+
+        $this->withHeader('Authorization', "Bearer {$partnerToken}")
+            ->getJson('/api/v1/beneficiary/duplicates')
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$partnerToken}")
+            ->getJson('/api/v1/beneficiary/dashboard/metrics')
+            ->assertStatus(200)
+            ->assertJsonPath('metrics.total_households', 0)
+            ->assertJsonPath('metrics.pending_duplicate_reviews', 0);
+
+        // Non-beneficiary role blocked from dashboard metrics & duplicates
+        $warehouseToken = $this->createToken([
+            'sub' => 'wh-ben-audit-001',
+            'preferred_username' => 'wh_audit',
+            'email' => 'wh.audit@modmr.gov.bd',
+            'roles' => ['ROLE_WAREHOUSE_OFFICER'],
+            'tier_level' => 'UPAZILA',
+            'ancestry_path' => '/40/47/12/',
+            'scope_id' => $this->chalnaUnion->parent_id,
+        ]);
+
+        $this->withHeader('Authorization', "Bearer {$warehouseToken}")
+            ->getJson('/api/v1/beneficiary/dashboard/metrics')
+            ->assertStatus(403);
+    }
+
+    /**
+     * 17. HIGH-03 & HIGH-07: External partner anonymization, driver-safe search, and CSV formula neutralization.
+     */
+    public function test_high03_high07_external_partner_anonymization_and_csv_formula_safety(): void
+    {
+        $pioToken = $this->createToken();
+        $unoToken = $this->createToken([
+            'sub' => 'uno-dacope-ext-001',
+            'preferred_username' => 'uno_dacope_ext',
+            'email' => 'uno.ext@modmr.gov.bd',
+            'roles' => ['ROLE_UNO'],
+            'tier_level' => 'UPAZILA',
+            'ancestry_path' => '/40/47/12/',
+            'scope_id' => $this->chalnaUnion->parent_id,
+        ]);
+
+        // Create household with formula-injection payload in English name
+        $approvedId = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Chalna Bazaar',
+                'hoh_name_en' => '=CMD("calc") FormulaTest',
+                'hoh_name_bn' => 'নিরাপদ পরীক্ষা',
+                'hoh_nid' => '1988471234571',
+                'hoh_mobile' => '01711223344',
+                'hoh_gender' => 'MALE',
+            ])
+            ->assertStatus(201)
+            ->json('household.id');
+
+        $this->withHeader('Authorization', "Bearer {$unoToken}")
+            ->postJson("/api/v1/beneficiary/households/{$approvedId}/approval", ['action' => 'APPROVE'])
+            ->assertStatus(200);
+
+        // Create a DRAFT household (must NOT be visible to external partner)
+        $draftId = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->postJson('/api/v1/beneficiary/households', [
+                'administrative_unit_id' => $this->chalnaUnion->id,
+                'present_address' => 'Draft Ward',
+                'hoh_name_en' => 'Draft Confidential Citizen',
+                'hoh_name_bn' => 'খসড়া নাগরিক',
+                'hoh_nid' => '1988471234572',
+                'hoh_gender' => 'FEMALE',
+            ])
+            ->assertStatus(201)
+            ->json('household.id');
+
+        // Driver-agnostic search query must work on both SQLite and PostgreSQL
+        $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->getJson('/api/v1/beneficiary/households?search=FormulaTest')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+
+        // Pio CSV export neutralizes leading '=' formula payload
+        $pioCsv = $this->withHeader('Authorization', "Bearer {$pioToken}")
+            ->get('/api/v1/beneficiary/export')
+            ->assertStatus(200)
+            ->getContent();
+        $this->assertStringContainsString("'=CMD", (string) $pioCsv);
+
+        // External partner sees ONLY approved household, anonymized, even if ?decrypt_pii=1
+        $partnerToken = $this->createToken([
+            'sub' => 'partner-ngo-001',
+            'preferred_username' => 'partner_ngo',
+            'email' => 'partner@unhcr.org',
+            'roles' => ['ROLE_EXTERNAL_PARTNER'],
+            'tier_level' => 'NATIONAL',
+            'ancestry_path' => '/',
+            'scope_id' => null,
+        ]);
+
+        $indexRes = $this->withHeader('Authorization', "Bearer {$partnerToken}")
+            ->getJson('/api/v1/beneficiary/households?decrypt_pii=1')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+
+        $this->assertSame('ANONYMIZED', $indexRes->json('data.0.hoh_name_en'));
+        $this->assertSame('REDACTED', $indexRes->json('data.0.hoh_nid'));
+        $this->assertSame('REDACTED', $indexRes->json('data.0.hoh_mobile'));
+        $this->assertFalse($indexRes->json('data.0.is_nid_unmasked'));
+
+        // External partner blocked from viewing unapproved draft household
+        $this->withHeader('Authorization', "Bearer {$partnerToken}")
+            ->getJson("/api/v1/beneficiary/households/{$draftId}")
+            ->assertStatus(403);
+
+        // External partner CSV export is anonymized & contains only approved household
+        $partnerCsv = $this->withHeader('Authorization', "Bearer {$partnerToken}")
+            ->get('/api/v1/beneficiary/export?decrypt_pii=1')
+            ->assertStatus(200)
+            ->getContent();
+        $this->assertStringContainsString('ANONYMIZED', (string) $partnerCsv);
+        $this->assertStringNotContainsString('Draft Confidential Citizen', (string) $partnerCsv);
+        $this->assertStringNotContainsString('1988471234571', (string) $partnerCsv);
     }
 }

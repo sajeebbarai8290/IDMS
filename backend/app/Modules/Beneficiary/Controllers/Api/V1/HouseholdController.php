@@ -33,24 +33,42 @@ class HouseholdController extends Controller
     {
         $user = $request->user();
 
+        if (!$user || !$user->can('viewAny', Household::class)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Insufficient permissions to view beneficiary households.',
+            ], 403);
+        }
+
+        $isExternalPartner = $user->hasRole('ROLE_EXTERNAL_PARTNER');
+
         $query = Household::with(['administrativeUnit'])
             ->inJurisdiction($user);
+
+        if ($isExternalPartner) {
+            // External humanitarian partners may only view approved, anonymized datasets
+            $query->where('verification_status', 'APPROVED');
+        }
 
         // Search by keyword: household code, english name, bangla name, village
         if ($search = $request->query('search')) {
             $search = trim($search);
-            $query->where(function ($q) use ($search) {
-                $q->where('household_code', 'ilike', "%{$search}%")
-                    ->orWhere('hoh_name_en', 'ilike', "%{$search}%")
-                    ->orWhere('hoh_name_bn', 'like', "%{$search}%")
-                    ->orWhere('village_ward_name', 'ilike', "%{$search}%");
+            $likeOp = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $likeOp, $isExternalPartner) {
+                $q->where('household_code', $likeOp, "%{$search}%");
 
-                // If numeric, check NID hash or mobile hash
-                if (is_numeric($search)) {
-                    $nidHash = Household::hashNid($search);
-                    $mobileHash = Household::hashMobile($search);
-                    $q->orWhere('hoh_nid_hash', $nidHash)
-                      ->orWhere('hoh_mobile_hash', $mobileHash);
+                if (!$isExternalPartner) {
+                    $q->orWhere('hoh_name_en', $likeOp, "%{$search}%")
+                        ->orWhere('hoh_name_bn', 'like', "%{$search}%")
+                        ->orWhere('village_ward_name', $likeOp, "%{$search}%");
+
+                    // If numeric, check NID hash or mobile hash (disabled for external partners)
+                    if (is_numeric($search)) {
+                        $nidHash = Household::hashNid($search);
+                        $mobileHash = Household::hashMobile($search);
+                        $q->orWhere('hoh_nid_hash', $nidHash)
+                          ->orWhere('hoh_mobile_hash', $mobileHash);
+                    }
                 }
             });
         }
@@ -127,7 +145,21 @@ class HouseholdController extends Controller
     public function store(StoreHouseholdRequest $request): JsonResponse
     {
         $user = $request->user();
+
+        if (!$user->can('create', Household::class)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized: Insufficient permissions to create households.'], 403);
+        }
+
         $validated = $request->validated();
+
+        // Resolve Administrative Unit and enforce jurisdiction scope (fail-closed)
+        $adminUnit = AdministrativeUnit::findOrFail($validated['administrative_unit_id']);
+        if (!app(\App\Core\Services\AdministrativeScopeService::class)->canAccessScope($user, (string) $adminUnit->ancestry_path)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Target administrative unit is outside your assigned jurisdiction.',
+            ], 403);
+        }
 
         $rawNid = trim($validated['hoh_nid']);
         $rawMobile = !empty($validated['hoh_mobile']) ? trim($validated['hoh_mobile']) : null;
@@ -146,8 +178,6 @@ class HouseholdController extends Controller
             ], 422);
         }
 
-        // Resolve Administrative Unit Code for Household Code generation
-        $adminUnit = AdministrativeUnit::findOrFail($validated['administrative_unit_id']);
         $code = 'HH-' . $adminUnit->code . '-' . strtoupper(Str::random(6));
 
         // Calculate Vulnerability Score
@@ -247,6 +277,13 @@ class HouseholdController extends Controller
             ], 403);
         }
 
+        if ($user && $user->hasRole('ROLE_EXTERNAL_PARTNER') && $household->verification_status !== 'APPROVED') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized. External partners can only view approved anonymized household records.',
+            ], 403);
+        }
+
         $household->load([
             'administrativeUnit',
             'members',
@@ -269,7 +306,23 @@ class HouseholdController extends Controller
     public function update(UpdateHouseholdRequest $request, Household $household): JsonResponse
     {
         $user = $request->user();
+
+        if (!$user->can('update', $household)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized: You cannot update this household record.'], 403);
+        }
+
         $validated = $request->validated();
+
+        if (isset($validated['administrative_unit_id']) && $validated['administrative_unit_id'] !== $household->administrative_unit_id) {
+            $targetUnit = AdministrativeUnit::findOrFail($validated['administrative_unit_id']);
+            if (!app(\App\Core\Services\AdministrativeScopeService::class)->canAccessScope($user, (string) $targetUnit->ancestry_path)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: Cannot transfer household outside your assigned jurisdiction.',
+                ], 403);
+            }
+        }
+
         $oldValues = $household->toArray();
 
         // Handle mobile update

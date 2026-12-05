@@ -45,8 +45,8 @@ export const WarehouseReportsPage = () => {
 
   const handleExportCsv = async () => {
     try {
-      const res = await warehouseApi.exportLedgerCsv(warehouseId ? { warehouse_id: warehouseId } : {});
-      triggerWarehouseBlobDownload(res.data, `idms-warehouse-ledger-${reportType.toLowerCase()}.csv`);
+      const blob = await warehouseApi.exportLedgerCsv(warehouseId ? { warehouse_id: warehouseId } : {});
+      triggerWarehouseBlobDownload(blob, `idms-warehouse-ledger-${reportType.toLowerCase()}.csv`);
     } catch (err) {
       setFeedback({ variant: 'danger', message: formatWarehouseApiError(err, t('CSV এক্সপোর্ট ব্যর্থ।', 'Export failed.')) });
     }

@@ -56,21 +56,11 @@ class KeycloakAuthenticate
             throw new AuthenticationException('Token missing required Subject (sub) claim.');
         }
 
-        // Synchronize or retrieve local user profile
+        // Synchronize or retrieve local user profile (fail closed if DB/sync unavailable)
         try {
             $user = $this->syncService->syncFromClaims($claims);
         } catch (Throwable $e) {
-            // Fallback to transient user if database write is deferred
-            $email = $claims['email'] ?? ($claims['preferred_username'] . '@modmr.gov.bd');
-            $user = new \App\Core\Models\User([
-                'id' => $sub,
-                'keycloak_sub' => $sub,
-                'email' => $email,
-                'full_name_en' => $claims['name'] ?? $claims['preferred_username'] ?? 'Officer',
-                'role_code' => $claims['roles'][0] ?? 'ROLE_FIELD_ENUMERATOR',
-                'is_active' => true,
-            ]);
-            $user->setJwtClaims($claims);
+            throw new AuthenticationException('Unable to verify user account state: ' . $e->getMessage(), [], $e);
         }
 
         // Enforce local account lifecycle status (reject SUSPENDED, DEACTIVATED, LOCKED, PENDING)

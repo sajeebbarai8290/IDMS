@@ -408,9 +408,17 @@ class User extends Authenticatable
             ];
         }
 
+        if ($this->isNationalScope()) {
+            return [
+                'tier_level' => 'NATIONAL',
+                'ancestry_path' => '/',
+                'scope_id' => $this->administrative_unit_id,
+            ];
+        }
+
         return [
-            'tier_level' => 'NATIONAL',
-            'ancestry_path' => '/',
+            'tier_level' => 'UNASSIGNED',
+            'ancestry_path' => '',
             'scope_id' => $this->administrative_unit_id,
         ];
     }
@@ -425,7 +433,7 @@ class User extends Authenticatable
         $paths = [];
         $primary = $this->getAdministrativeScope();
         if (!empty($primary['ancestry_path'])) {
-            $paths[] = rtrim($primary['ancestry_path'], '/') . '/';
+            $paths[] = $primary['ancestry_path'] === '/' ? '/' : rtrim($primary['ancestry_path'], '/') . '/';
         }
 
         if ($this->exists) {
@@ -438,7 +446,7 @@ class User extends Authenticatable
                     foreach ($scopes as $scope) {
                         $unitPath = $scope->administrativeUnit?->ancestry_path;
                         if (!empty($unitPath)) {
-                            $paths[] = rtrim($unitPath, '/') . '/';
+                            $paths[] = $unitPath === '/' ? '/' : rtrim($unitPath, '/') . '/';
                         }
                     }
                 }
@@ -449,7 +457,11 @@ class User extends Authenticatable
 
         $unique = array_values(array_unique(array_filter($paths)));
 
-        return !empty($unique) ? $unique : ['/'];
+        if (!empty($unique)) {
+            return $unique;
+        }
+
+        return $this->isNationalScope() ? ['/'] : [];
     }
 
     /**
@@ -462,6 +474,9 @@ class User extends Authenticatable
         }
 
         $paths = $actor->getAccessibleAncestryPaths();
+        if (empty($paths)) {
+            return $query->whereRaw('1 = 0');
+        }
         if (in_array('/', $paths, true)) {
             return $query;
         }
@@ -508,17 +523,45 @@ class User extends Authenticatable
         });
     }
 
+    protected static array $tableAvailabilityCache = [];
+
     protected function rolesTableAvailable(): bool
     {
-        $table = $this->getConnection()->getDriverName() === 'pgsql' ? 'core.roles' : 'roles';
-        return Schema::connection($this->getConnectionName())->hasTable($table);
+        $conn = (string) ($this->getConnectionName() ?? config('database.default'));
+        $driver = $this->getConnection()->getDriverName();
+        $table = $driver === 'pgsql' ? 'core.roles' : 'roles';
+        $key = "{$conn}:{$driver}:{$table}";
+
+        if (!empty(self::$tableAvailabilityCache[$key])) {
+            return true;
+        }
+
+        $exists = Schema::connection($this->getConnectionName())->hasTable($table);
+        if ($exists) {
+            self::$tableAvailabilityCache[$key] = true;
+        }
+
+        return $exists;
     }
 
     protected function scopesTableAvailable(): bool
     {
-        $table = $this->getConnection()->getDriverName() === 'pgsql'
+        $conn = (string) ($this->getConnectionName() ?? config('database.default'));
+        $driver = $this->getConnection()->getDriverName();
+        $table = $driver === 'pgsql'
             ? 'core.user_administrative_scopes'
             : 'user_administrative_scopes';
-        return Schema::connection($this->getConnectionName())->hasTable($table);
+        $key = "{$conn}:{$driver}:{$table}";
+
+        if (!empty(self::$tableAvailabilityCache[$key])) {
+            return true;
+        }
+
+        $exists = Schema::connection($this->getConnectionName())->hasTable($table);
+        if ($exists) {
+            self::$tableAvailabilityCache[$key] = true;
+        }
+
+        return $exists;
     }
 }

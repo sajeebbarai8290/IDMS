@@ -22,11 +22,24 @@ class ImportExportController extends Controller
     {
         $user = $request->user();
 
+        if (!$user->can('create', Household::class)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Insufficient permissions to import beneficiary households.',
+            ], 403);
+        }
+
         $content = '';
         if ($request->hasFile('file')) {
+            $request->validate([
+                'file' => 'required|file|mimes:csv,txt|max:10240',
+            ]);
             $file = $request->file('file');
             $content = file_get_contents($file->getRealPath());
         } elseif ($request->filled('csv_data')) {
+            $request->validate([
+                'csv_data' => 'required|string|max:5242880',
+            ]);
             $content = $request->input('csv_data');
         } else {
             return response()->json([
@@ -36,6 +49,13 @@ class ImportExportController extends Controller
         }
 
         $result = $this->batchService->importCsv($content, $user);
+
+        $hasScopeErrors = collect($result['errors'] ?? [])
+            ->contains(fn (array $error) => ($error['code'] ?? null) === 'OUT_OF_SCOPE');
+
+        if (($result['created'] ?? 0) === 0 && $hasScopeErrors) {
+            return response()->json(array_merge($result, ['success' => false]), 403);
+        }
 
         return response()->json($result, $result['success'] ? 200 : 422);
     }
@@ -47,21 +67,50 @@ class ImportExportController extends Controller
     {
         $user = $request->user();
 
+        if (!$user->can('export', Household::class)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Insufficient permissions to export beneficiary households.',
+            ], 403);
+        }
+
         $query = Household::with(['administrativeUnit'])
             ->inJurisdiction($user);
 
-        if ($status = $request->query('verification_status')) {
-            $query->where('verification_status', $status);
+        if ($adminUnitId = $request->query('administrative_unit_id')) {
+            $adminUnit = \App\Core\Models\AdministrativeUnit::find($adminUnitId);
+            if ($adminUnit && !app(\App\Core\Services\AdministrativeScopeService::class)->canAccessScope($user, (string) $adminUnit->ancestry_path)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: Requested administrative unit is outside your jurisdiction.',
+                ], 403);
+            }
+            $query->where('administrative_unit_id', $adminUnitId);
         }
 
-        if ($adminUnitId = $request->query('administrative_unit_id')) {
-            $query->where('administrative_unit_id', $adminUnitId);
+        $isExternalPartner = $user->hasRole('ROLE_EXTERNAL_PARTNER');
+
+        if ($isExternalPartner) {
+            // External partners may only access approved anonymized datasets
+            $query->where('verification_status', 'APPROVED');
+        } elseif ($status = $request->query('verification_status')) {
+            $query->where('verification_status', $status);
         }
 
         $households = $query->limit(5000)->get();
 
-        $decryptPii = $request->boolean('decrypt_pii') && $user->can('decryptPii', Household::class);
-        $csvData = $this->batchService->exportCsv($households, $decryptPii);
+        $decryptPii = false;
+        if (!$isExternalPartner && $request->boolean('decrypt_pii')) {
+            $decryptPii = $households->every(fn (Household $hh) => $user->can('decryptPii', $hh));
+            if (!$decryptPii && $households->isNotEmpty()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized: Insufficient permission to export decrypted PII.',
+                ], 403);
+            }
+        }
+
+        $csvData = $this->batchService->exportCsv($households, $decryptPii, $isExternalPartner);
 
         $filename = 'idms_beneficiaries_' . now()->format('Ymd_His') . '.csv';
 

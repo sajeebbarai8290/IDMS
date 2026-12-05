@@ -2,7 +2,16 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import {
+  canCreateBeneficiaries,
+  canDecryptPii,
+  canDeleteBeneficiaries,
+  canExportBeneficiaries,
+  canUpdateBeneficiaries,
+  canViewBeneficiaries,
+} from '../utils/beneficiaryPermissions';
 import BeneficiaryFilterBar from '../components/BeneficiaryFilterBar';
 import VulnerabilityBadge from '../components/VulnerabilityBadge';
 import VerificationStatusBadge from '../components/VerificationStatusBadge';
@@ -12,8 +21,16 @@ import EmptyState from '../../../components/common/EmptyState';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 
 export const BeneficiaryListPage = () => {
+  const { user } = useAuth();
   const { lang, t } = useLanguage();
   const queryClient = useQueryClient();
+  const canView = canViewBeneficiaries(user);
+  const canCreate = canCreateBeneficiaries(user);
+  const canUpdate = canUpdateBeneficiaries(user);
+  const canDelete = canDeleteBeneficiaries(user);
+  const canRevealPii = canDecryptPii(user);
+  const canExport = canExportBeneficiaries(user);
+  const [exporting, setExporting] = useState(false);
   const [filters, setFilters] = useState({
     page: 1,
     per_page: 15,
@@ -26,6 +43,7 @@ export const BeneficiaryListPage = () => {
       const res = await beneficiaryApi.getHouseholds(filters);
       return res || {};
     },
+    enabled: canView,
     keepPreviousData: true,
   });
 
@@ -69,21 +87,45 @@ export const BeneficiaryListPage = () => {
           </p>
         </div>
         <div className="d-flex flex-wrap gap-2">
-          <Link to="/beneficiary/register" className="btn btn-primary btn-sm shadow-sm">
-            <i className="bi bi-person-plus-fill me-1"></i>
-            {t('নতুন পরিবার নিবন্ধন', 'Register Household')}
-          </Link>
-          <a
-            href={beneficiaryApi.exportUrl(filters)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-outline-success btn-sm"
-          >
-            <i className="bi bi-download me-1"></i>
-            {t('মাস্টার রোল এক্সপোর্ট (CSV)', 'Export Master Roll (CSV)')}
-          </a>
+          {canCreate && (
+            <Link to="/beneficiary/register" className="btn btn-primary btn-sm shadow-sm">
+              <i className="bi bi-person-plus-fill me-1"></i>
+              {t('নতুন পরিবার নিবন্ধন', 'Register Household')}
+            </Link>
+          )}
+          {canExport && (
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  await beneficiaryApi.downloadExport(filters);
+                } finally {
+                  setExporting(false);
+                }
+              }}
+              className="btn btn-outline-success btn-sm"
+            >
+              <i className="bi bi-download me-1"></i>
+              {exporting
+                ? t('ডাউনলোড হচ্ছে...', 'Exporting...')
+                : t('মাস্টার রোল এক্সপোর্ট (CSV)', 'Export Master Roll (CSV)')}
+            </button>
+          )}
         </div>
       </div>
+
+      {!canView ? (
+        <div className="alert alert-warning border-0 shadow-sm" role="alert">
+          <i className="bi bi-shield-lock-fill me-2"></i>
+          {t(
+            'নীতিমালা অনুযায়ী এই ভূমিকায় (যেমন ROLE_SUPER_ADMIN) উপকারভোগীর ব্যক্তিগত তথ্য ও মাস্টার রেজিস্ট্রি দেখা অনুমোদিত নয়।',
+            'Access restricted: Operational beneficiary PII and Master Registry access is prohibited for this role under MoDMR RBAC blackout rules.'
+          )}
+        </div>
+      ) : (
+        <>
 
       {/* Filter Bar */}
       <BeneficiaryFilterBar
@@ -206,26 +248,32 @@ export const BeneficiaryListPage = () => {
                           >
                             <i className="bi bi-eye"></i>
                           </Link>
-                          <Link
-                            to={`/beneficiary/households/${hh.id}/edit`}
-                            className="btn btn-outline-secondary"
-                            title={t('সম্পাদনা করুন', 'Edit')}
-                          >
-                            <i className="bi bi-pencil"></i>
-                          </Link>
-                          <PiiRevealModal
-                            householdId={hh.id}
-                            maskedNid={hh.hoh_nid_masked}
-                            maskedMobile={hh.hoh_mobile_masked}
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-outline-danger"
-                            title={t('মুছে ফেলুন', 'Delete')}
-                            onClick={() => setDeleteTarget(hh)}
-                          >
-                            <i className="bi bi-trash"></i>
-                          </button>
+                          {canUpdate && (
+                            <Link
+                              to={`/beneficiary/households/${hh.id}/edit`}
+                              className="btn btn-outline-secondary"
+                              title={t('সম্পাদনা করুন', 'Edit')}
+                            >
+                              <i className="bi bi-pencil"></i>
+                            </Link>
+                          )}
+                          {canRevealPii && (
+                            <PiiRevealModal
+                              householdId={hh.id}
+                              maskedNid={hh.hoh_nid_masked}
+                              maskedMobile={hh.hoh_mobile_masked}
+                            />
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              className="btn btn-outline-danger"
+                              title={t('মুছে ফেলুন', 'Delete')}
+                              onClick={() => setDeleteTarget(hh)}
+                            >
+                              <i className="bi bi-trash"></i>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -300,6 +348,8 @@ export const BeneficiaryListPage = () => {
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
         onCancel={() => setDeleteTarget(null)}
       />
+        </>
+      )}
     </div>
   );
 };

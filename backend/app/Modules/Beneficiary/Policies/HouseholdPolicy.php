@@ -24,7 +24,28 @@ class HouseholdPolicy
      */
     public function viewAny(User $user): bool
     {
-        return true;
+        return in_array($user->role_code, [
+            'ROLE_SUPER_ADMIN',
+            'ROLE_MINISTRY_EXECUTIVE',
+            'ROLE_NEOC_DIRECTOR',
+            'ROLE_DDM_DIRECTOR_GENERAL',
+            'ROLE_DDM_RELIEF_DIRECTOR',
+            'ROLE_DDM_PLANNING_DIRECTOR',
+            'ROLE_DDM_PLANNING_OFFICER',
+            'ROLE_DIVISIONAL_COMMISSIONER',
+            'ROLE_DEPUTY_COMMISSIONER',
+            'ROLE_DRRO',
+            'ROLE_UNO',
+            'ROLE_PIO',
+            'ROLE_UP_CHAIRMAN',
+            'ROLE_UP_SECRETARY',
+            'ROLE_TAG_OFFICER',
+            'ROLE_FIELD_ENUMERATOR',
+            'ROLE_DATA_ENTRY_OPERATOR',
+            'ROLE_SHELTER_MANAGER',
+            'ROLE_NATIONAL_AUDITOR',
+            'ROLE_EXTERNAL_PARTNER',
+        ], true) || $user->hasPermission('beneficiary.household.view');
     }
 
     /**
@@ -45,16 +66,22 @@ class HouseholdPolicy
      */
     public function create(User $user): bool
     {
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            return false;
+        }
+
         return in_array($user->role_code, [
-            'ROLE_SUPER_ADMIN',
             'ROLE_MINISTRY_EXECUTIVE',
             'ROLE_DDM_DIRECTOR_GENERAL',
+            'ROLE_DEPUTY_COMMISSIONER',
             'ROLE_DRRO',
             'ROLE_UNO',
             'ROLE_PIO',
             'ROLE_UP_CHAIRMAN',
             'ROLE_UP_SECRETARY',
             'ROLE_FIELD_ENUMERATOR',
+            'ROLE_DATA_ENTRY_OPERATOR',
+            'ROLE_SHELTER_MANAGER',
         ], true) || $user->hasPermission('beneficiary.household.create');
     }
 
@@ -63,17 +90,23 @@ class HouseholdPolicy
      */
     public function update(User $user, Household $household): bool
     {
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            return false;
+        }
+
         if (!$this->view($user, $household)) {
             return false;
         }
 
         return in_array($user->role_code, [
-            'ROLE_SUPER_ADMIN',
             'ROLE_DRRO',
+            'ROLE_UNO',
             'ROLE_PIO',
             'ROLE_UP_CHAIRMAN',
             'ROLE_UP_SECRETARY',
             'ROLE_FIELD_ENUMERATOR',
+            'ROLE_DATA_ENTRY_OPERATOR',
+            'ROLE_SHELTER_MANAGER',
         ], true) || $user->hasPermission('beneficiary.household.update');
     }
 
@@ -82,13 +115,16 @@ class HouseholdPolicy
      */
     public function delete(User $user, Household $household): bool
     {
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            return false;
+        }
+
         if (!$this->view($user, $household)) {
             return false;
         }
 
-        // Only PIO, DRRO, and Super Admin can soft-delete master records
+        // Only PIO and DRRO (or explicitly authorized officers) can soft-delete master records
         return in_array($user->role_code, [
-            'ROLE_SUPER_ADMIN',
             'ROLE_DRRO',
             'ROLE_PIO',
         ], true) || $user->hasPermission('beneficiary.household.delete');
@@ -99,18 +135,21 @@ class HouseholdPolicy
      */
     public function decryptPii(User $user, Household $household): bool
     {
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            return false;
+        }
+
         if (!$this->view($user, $household)) {
             return false;
         }
 
-        // PII decryption is gated by explicit permission or authorized executive roles
+        // PII decryption is strictly limited to authorized operational & audit roles
         return in_array($user->role_code, [
-            'ROLE_SUPER_ADMIN',
-            'ROLE_MINISTRY_EXECUTIVE',
-            'ROLE_DDM_DIRECTOR_GENERAL',
             'ROLE_DRRO',
             'ROLE_UNO',
             'ROLE_PIO',
+            'ROLE_UP_SECRETARY',
+            'ROLE_TAG_OFFICER',
             'ROLE_NATIONAL_AUDITOR',
         ], true) || $user->hasPermission('beneficiary.pii.decrypt');
     }
@@ -120,14 +159,69 @@ class HouseholdPolicy
      */
     public function overrideDuplicate(User $user, Household $household): bool
     {
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            return false;
+        }
+
         if (!$this->view($user, $household)) {
             return false;
         }
 
         return in_array($user->role_code, [
-            'ROLE_SUPER_ADMIN',
             'ROLE_DRRO',
             'ROLE_PIO',
         ], true) || $user->hasPermission('beneficiary.dedup.override');
+    }
+
+    /**
+     * Final relief entitlement approval requires jurisdiction scope, statutory role,
+     * Super Admin blackout, and 4-eye separation of duties (creator cannot self-approve).
+     */
+    public function finalApprove(User $user, Household $household): bool
+    {
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            return false;
+        }
+
+        if (!$this->view($user, $household)) {
+            return false;
+        }
+
+        // 4-eye separation of duties: creator cannot self-approve
+        if ($household->created_by !== null && $household->created_by === $user->id) {
+            return false;
+        }
+
+        return in_array($user->role_code, [
+            'ROLE_MINISTRY_EXECUTIVE',
+            'ROLE_DDM_DIRECTOR_GENERAL',
+            'ROLE_DEPUTY_COMMISSIONER',
+            'ROLE_DRRO',
+            'ROLE_UNO',
+            'ROLE_PIO',
+        ], true) || $user->hasPermission('beneficiary.household.approve');
+    }
+
+    /**
+     * Determine whether the user can export household datasets.
+     */
+    public function export(User $user): bool
+    {
+        return in_array($user->role_code, [
+            'ROLE_SUPER_ADMIN',
+            'ROLE_MINISTRY_EXECUTIVE',
+            'ROLE_NEOC_DIRECTOR',
+            'ROLE_DDM_DIRECTOR_GENERAL',
+            'ROLE_DDM_RELIEF_DIRECTOR',
+            'ROLE_DDM_PLANNING_DIRECTOR',
+            'ROLE_DDM_PLANNING_OFFICER',
+            'ROLE_DIVISIONAL_COMMISSIONER',
+            'ROLE_DEPUTY_COMMISSIONER',
+            'ROLE_DRRO',
+            'ROLE_UNO',
+            'ROLE_PIO',
+            'ROLE_NATIONAL_AUDITOR',
+            'ROLE_EXTERNAL_PARTNER',
+        ], true) || $user->hasPermission('beneficiary.household.export');
     }
 }

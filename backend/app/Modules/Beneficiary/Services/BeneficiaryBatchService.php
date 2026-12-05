@@ -99,7 +99,7 @@ class BeneficiaryBatchService
                 continue;
             }
 
-            // Find Administrative Unit
+            // Find Administrative Unit (fail-closed: never fall back to an arbitrary jurisdiction)
             $adminUnit = null;
             if ($adminCode) {
                 $adminUnit = $adminUnits->firstWhere('code', $adminCode);
@@ -107,12 +107,27 @@ class BeneficiaryBatchService
             if (!$adminUnit && !empty($data['admin_id'])) {
                 $adminUnit = $adminUnits->firstWhere('id', $data['admin_id']);
             }
-            if (!$adminUnit && $user->administrative_unit_id) {
+            if (!$adminUnit && !$adminCode && empty($data['admin_id']) && $user->administrative_unit_id) {
                 $adminUnit = $adminUnits->firstWhere('id', $user->administrative_unit_id);
             }
+
             if (!$adminUnit) {
-                // Fallback to first available Union or District
-                $adminUnit = $adminUnits->firstWhere('tier_level', 'UNION') ?? $adminUnits->first();
+                $errors[] = [
+                    'row' => $rowNumber,
+                    'field' => 'admin_code',
+                    'message' => 'Valid administrative unit code or officer jurisdiction assignment is required.',
+                ];
+                continue;
+            }
+
+            if (!app(\App\Core\Services\AdministrativeScopeService::class)->canAccessScope($user, (string) $adminUnit->ancestry_path)) {
+                $errors[] = [
+                    'row' => $rowNumber,
+                    'field' => 'admin_code',
+                    'code' => 'OUT_OF_SCOPE',
+                    'message' => "Unauthorized: Administrative unit '{$adminUnit->code}' is outside your jurisdiction scope.",
+                ];
+                continue;
             }
 
             // Calculate vulnerability
@@ -195,7 +210,7 @@ class BeneficiaryBatchService
      * @param bool $decryptPii
      * @return string
      */
-    public function exportCsv($households, bool $decryptPii = false): string
+    public function exportCsv($households, bool $decryptPii = false, bool $anonymize = false): string
     {
         $csv = [];
         $csv[] = implode(',', [
@@ -213,20 +228,32 @@ class BeneficiaryBatchService
         ]);
 
         foreach ($households as $hh) {
-            $nid = $decryptPii ? ($hh->getDecryptedNid() ?? $hh->hoh_nid_masked) : $hh->hoh_nid_masked;
-            $mobile = $decryptPii ? ($hh->getDecryptedMobile() ?? $hh->hoh_mobile_masked) : $hh->hoh_mobile_masked;
+            if ($anonymize) {
+                $nameEn = 'ANONYMIZED';
+                $nameBn = 'গোপন';
+                $nid = 'REDACTED';
+                $mobile = 'REDACTED';
+                $village = 'REDACTED';
+            } else {
+                $nameEn = $hh->hoh_name_en;
+                $nameBn = $hh->hoh_name_bn;
+                $nid = $decryptPii ? ($hh->getDecryptedNid() ?? $hh->hoh_nid_masked) : $hh->hoh_nid_masked;
+                $mobile = $decryptPii ? ($hh->getDecryptedMobile() ?? $hh->hoh_mobile_masked) : $hh->hoh_mobile_masked;
+                $village = $hh->village_ward_name;
+            }
 
             $csv[] = implode(',', array_map(function ($val) {
-                return '"' . str_replace('"', '""', (string) $val) . '"';
+                $str = \App\Core\Support\SpreadsheetSanitizer::sanitizeCell($val);
+                return '"' . str_replace('"', '""', $str) . '"';
             }, [
                 $hh->household_code,
-                $hh->hoh_name_en,
-                $hh->hoh_name_bn,
+                $nameEn,
+                $nameBn,
                 $nid,
                 $mobile,
                 $hh->hoh_gender,
                 $hh->administrativeUnit?->name_en ?? 'N/A',
-                $hh->village_ward_name,
+                $village,
                 $hh->vulnerability_score,
                 $hh->verification_status,
                 $hh->is_displaced ? 'YES' : 'NO',

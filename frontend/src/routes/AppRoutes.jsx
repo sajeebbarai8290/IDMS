@@ -1,160 +1,172 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
 import MainLayout from '../components/layout/MainLayout';
 import LoginPage from '../modules/auth/LoginPage';
 import CallbackPage from '../modules/auth/CallbackPage';
-import DashboardPage from '../modules/dashboard/DashboardPage';
-import HealthPage from '../modules/system/HealthPage';
 import UnauthorizedPage from '../modules/errors/UnauthorizedPage';
 import NotFoundPage from '../modules/errors/NotFoundPage';
 
+const lazyNamed = (importer, exportName) =>
+  lazy(() => importer().then((mod) => ({ default: mod[exportName] })));
+
+const RouteLoadingFallback = () => (
+  <div className="d-flex flex-column justify-content-center align-items-center py-5 my-5" role="status">
+    <div className="spinner-border text-primary mb-3" aria-hidden="true" />
+    <span className="text-muted small">লোড হচ্ছে... / Loading module...</span>
+  </div>
+);
+
+const DashboardPage = lazy(() => import('../modules/dashboard/DashboardPage'));
+const HealthPage = lazy(() => import('../modules/system/HealthPage'));
+
 // Module 01: Beneficiary Management Pages
-import BeneficiaryDashboardPage from '../modules/beneficiary/pages/BeneficiaryDashboardPage';
-import BeneficiaryListPage from '../modules/beneficiary/pages/BeneficiaryListPage';
-import BeneficiaryRegistrationPage from '../modules/beneficiary/pages/BeneficiaryRegistrationPage';
-import BeneficiaryDetailPage from '../modules/beneficiary/pages/BeneficiaryDetailPage';
-import BeneficiaryEditPage from '../modules/beneficiary/pages/BeneficiaryEditPage';
-import DuplicateReviewPage from '../modules/beneficiary/pages/DuplicateReviewPage';
-import ImportExportPage from '../modules/beneficiary/pages/ImportExportPage';
+const BeneficiaryDashboardPage = lazy(() => import('../modules/beneficiary/pages/BeneficiaryDashboardPage'));
+const BeneficiaryListPage = lazy(() => import('../modules/beneficiary/pages/BeneficiaryListPage'));
+const BeneficiaryRegistrationPage = lazy(() => import('../modules/beneficiary/pages/BeneficiaryRegistrationPage'));
+const BeneficiaryDetailPage = lazy(() => import('../modules/beneficiary/pages/BeneficiaryDetailPage'));
+const BeneficiaryEditPage = lazy(() => import('../modules/beneficiary/pages/BeneficiaryEditPage'));
+const DuplicateReviewPage = lazy(() => import('../modules/beneficiary/pages/DuplicateReviewPage'));
+const ImportExportPage = lazy(() => import('../modules/beneficiary/pages/ImportExportPage'));
 
 // Module 02: National ID Verification Pages
-import NidDashboardPage from '../modules/nid/pages/NidDashboardPage';
-import NidVerifyPage from '../modules/nid/pages/NidVerifyPage';
-import NidVerificationListPage from '../modules/nid/pages/NidVerificationListPage';
-import NidVerificationDetailPage from '../modules/nid/pages/NidVerificationDetailPage';
+const NidDashboardPage = lazy(() => import('../modules/nid/pages/NidDashboardPage'));
+const NidVerifyPage = lazy(() => import('../modules/nid/pages/NidVerifyPage'));
+const NidVerificationListPage = lazy(() => import('../modules/nid/pages/NidVerificationListPage'));
+const NidVerificationDetailPage = lazy(() => import('../modules/nid/pages/NidVerificationDetailPage'));
 
 // Module 03: Disaster Information Management Pages
-import DisasterDashboardPage from '../modules/disaster/pages/DisasterDashboardPage';
-import DisasterListPage from '../modules/disaster/pages/DisasterListPage';
-import DisasterFormPage from '../modules/disaster/pages/DisasterFormPage';
-import DisasterDetailPage from '../modules/disaster/pages/DisasterDetailPage';
-import DisasterMapPage from '../modules/disaster/pages/DisasterMapPage';
+const DisasterDashboardPage = lazy(() => import('../modules/disaster/pages/DisasterDashboardPage'));
+const DisasterListPage = lazy(() => import('../modules/disaster/pages/DisasterListPage'));
+const DisasterFormPage = lazy(() => import('../modules/disaster/pages/DisasterFormPage'));
+const DisasterDetailPage = lazy(() => import('../modules/disaster/pages/DisasterDetailPage'));
+const DisasterMapPage = lazy(() => import('../modules/disaster/pages/DisasterMapPage'));
 
 // Module 04: Relief Distribution Management Pages
-import ReliefDashboardPage from '../modules/relief/pages/ReliefDashboardPage';
-import ReliefRequisitionListPage from '../modules/relief/pages/ReliefRequisitionListPage';
-import ReliefRequisitionFormPage from '../modules/relief/pages/ReliefRequisitionFormPage';
-import ReliefRequisitionDetailPage from '../modules/relief/pages/ReliefRequisitionDetailPage';
-import ReliefAllocationListPage from '../modules/relief/pages/ReliefAllocationListPage';
-import ReliefAllocationFormPage from '../modules/relief/pages/ReliefAllocationFormPage';
-import ReliefAllocationDetailPage from '../modules/relief/pages/ReliefAllocationDetailPage';
-import ReliefDistributionPage from '../modules/relief/pages/ReliefDistributionPage';
+const ReliefDashboardPage = lazy(() => import('../modules/relief/pages/ReliefDashboardPage'));
+const ReliefRequisitionListPage = lazy(() => import('../modules/relief/pages/ReliefRequisitionListPage'));
+const ReliefRequisitionFormPage = lazy(() => import('../modules/relief/pages/ReliefRequisitionFormPage'));
+const ReliefRequisitionDetailPage = lazy(() => import('../modules/relief/pages/ReliefRequisitionDetailPage'));
+const ReliefAllocationListPage = lazy(() => import('../modules/relief/pages/ReliefAllocationListPage'));
+const ReliefAllocationFormPage = lazy(() => import('../modules/relief/pages/ReliefAllocationFormPage'));
+const ReliefAllocationDetailPage = lazy(() => import('../modules/relief/pages/ReliefAllocationDetailPage'));
+const ReliefDistributionPage = lazy(() => import('../modules/relief/pages/ReliefDistributionPage'));
 
 // Module 05: Disaster Response Management Pages
-import ResponseDashboardPage from '../modules/response/pages/ResponseDashboardPage';
-import ResponseOperationListPage from '../modules/response/pages/ResponseOperationListPage';
-import ResponseOperationFormPage from '../modules/response/pages/ResponseOperationFormPage';
-import ResponseOperationDetailPage from '../modules/response/pages/ResponseOperationDetailPage';
-import ResponseMapPage from '../modules/response/pages/ResponseMapPage';
+const ResponseDashboardPage = lazy(() => import('../modules/response/pages/ResponseDashboardPage'));
+const ResponseOperationListPage = lazy(() => import('../modules/response/pages/ResponseOperationListPage'));
+const ResponseOperationFormPage = lazy(() => import('../modules/response/pages/ResponseOperationFormPage'));
+const ResponseOperationDetailPage = lazy(() => import('../modules/response/pages/ResponseOperationDetailPage'));
+const ResponseMapPage = lazy(() => import('../modules/response/pages/ResponseMapPage'));
 
 // Module 06: Project Management Pages
-import ProjectDashboardPage from '../modules/project/pages/ProjectDashboardPage';
-import ProjectListPage from '../modules/project/pages/ProjectListPage';
-import ProjectFormPage from '../modules/project/pages/ProjectFormPage';
-import ProjectDetailPage from '../modules/project/pages/ProjectDetailPage';
-import ProjectReportsPage from '../modules/project/pages/ProjectReportsPage';
-import ProjectMapPage from '../modules/project/pages/ProjectMapPage';
+const ProjectDashboardPage = lazy(() => import('../modules/project/pages/ProjectDashboardPage'));
+const ProjectListPage = lazy(() => import('../modules/project/pages/ProjectListPage'));
+const ProjectFormPage = lazy(() => import('../modules/project/pages/ProjectFormPage'));
+const ProjectDetailPage = lazy(() => import('../modules/project/pages/ProjectDetailPage'));
+const ProjectReportsPage = lazy(() => import('../modules/project/pages/ProjectReportsPage'));
+const ProjectMapPage = lazy(() => import('../modules/project/pages/ProjectMapPage'));
 
 // Module 07: Resource Management Pages
-import ResourceDashboardPage from '../modules/resource/pages/ResourceDashboardPage';
-import ResourceListPage from '../modules/resource/pages/ResourceListPage';
-import ResourceFormPage from '../modules/resource/pages/ResourceFormPage';
-import ResourceDetailPage from '../modules/resource/pages/ResourceDetailPage';
-import ResourceAllocationPage from '../modules/resource/pages/ResourceAllocationPage';
-import ResourceMaintenancePage from '../modules/resource/pages/ResourceMaintenancePage';
+const ResourceDashboardPage = lazy(() => import('../modules/resource/pages/ResourceDashboardPage'));
+const ResourceListPage = lazy(() => import('../modules/resource/pages/ResourceListPage'));
+const ResourceFormPage = lazy(() => import('../modules/resource/pages/ResourceFormPage'));
+const ResourceDetailPage = lazy(() => import('../modules/resource/pages/ResourceDetailPage'));
+const ResourceAllocationPage = lazy(() => import('../modules/resource/pages/ResourceAllocationPage'));
+const ResourceMaintenancePage = lazy(() => import('../modules/resource/pages/ResourceMaintenancePage'));
 
 // Module 08: Warehouse & Inventory Management Pages
-import { WarehouseDashboardPage } from '../modules/warehouse/pages/WarehouseDashboardPage';
-import { WarehouseFacilityListPage } from '../modules/warehouse/pages/WarehouseFacilityListPage';
-import { WarehouseFacilityFormPage } from '../modules/warehouse/pages/WarehouseFacilityFormPage';
-import { WarehouseItemListPage } from '../modules/warehouse/pages/WarehouseItemListPage';
-import { WarehouseInventoryPage } from '../modules/warehouse/pages/WarehouseInventoryPage';
-import { StockReceiptPage } from '../modules/warehouse/pages/StockReceiptPage';
-import { WarehouseTransferPage } from '../modules/warehouse/pages/WarehouseTransferPage';
-import { WarehouseReliefIssuePage } from '../modules/warehouse/pages/WarehouseReliefIssuePage';
-import { WarehouseReportsPage } from '../modules/warehouse/pages/WarehouseReportsPage';
-import HumanResourceDeploymentPage from '../modules/resource/pages/HumanResourceDeploymentPage';
-import ResourceMapPage from '../modules/resource/pages/ResourceMapPage';
+const WarehouseDashboardPage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseDashboardPage'), 'WarehouseDashboardPage');
+const WarehouseFacilityListPage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseFacilityListPage'), 'WarehouseFacilityListPage');
+const WarehouseFacilityFormPage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseFacilityFormPage'), 'WarehouseFacilityFormPage');
+const WarehouseItemListPage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseItemListPage'), 'WarehouseItemListPage');
+const WarehouseInventoryPage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseInventoryPage'), 'WarehouseInventoryPage');
+const StockReceiptPage = lazyNamed(() => import('../modules/warehouse/pages/StockReceiptPage'), 'StockReceiptPage');
+const WarehouseTransferPage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseTransferPage'), 'WarehouseTransferPage');
+const WarehouseReliefIssuePage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseReliefIssuePage'), 'WarehouseReliefIssuePage');
+const WarehouseReportsPage = lazyNamed(() => import('../modules/warehouse/pages/WarehouseReportsPage'), 'WarehouseReportsPage');
+const HumanResourceDeploymentPage = lazy(() => import('../modules/resource/pages/HumanResourceDeploymentPage'));
+const ResourceMapPage = lazy(() => import('../modules/resource/pages/ResourceMapPage'));
 
 // Module 09: Damage Assessment (D-Form) Pages
-import DamageDashboardPage from '../modules/damage/pages/DamageDashboardPage';
-import DamageAssessmentListPage from '../modules/damage/pages/DamageAssessmentListPage';
-import DamageAssessmentFormPage from '../modules/damage/pages/DamageAssessmentFormPage';
-import DamageAssessmentDetailPage from '../modules/damage/pages/DamageAssessmentDetailPage';
-import DamageMapPage from '../modules/damage/pages/DamageMapPage';
-import DamageReportsPage from '../modules/damage/pages/DamageReportsPage';
+const DamageDashboardPage = lazy(() => import('../modules/damage/pages/DamageDashboardPage'));
+const DamageAssessmentListPage = lazy(() => import('../modules/damage/pages/DamageAssessmentListPage'));
+const DamageAssessmentFormPage = lazy(() => import('../modules/damage/pages/DamageAssessmentFormPage'));
+const DamageAssessmentDetailPage = lazy(() => import('../modules/damage/pages/DamageAssessmentDetailPage'));
+const DamageMapPage = lazy(() => import('../modules/damage/pages/DamageMapPage'));
+const DamageReportsPage = lazy(() => import('../modules/damage/pages/DamageReportsPage'));
 
 // Module 10: Volunteer Management Pages
-import VolunteerDashboardPage from '../modules/volunteer/pages/VolunteerDashboardPage';
-import VolunteerListPage from '../modules/volunteer/pages/VolunteerListPage';
-import VolunteerFormPage from '../modules/volunteer/pages/VolunteerFormPage';
-import VolunteerDetailPage from '../modules/volunteer/pages/VolunteerDetailPage';
-import VolunteerOrganizationPage from '../modules/volunteer/pages/VolunteerOrganizationPage';
-import VolunteerDeploymentPage from '../modules/volunteer/pages/VolunteerDeploymentPage';
-import VolunteerTrainingPage from '../modules/volunteer/pages/VolunteerTrainingPage';
-import VolunteerReportsPage from '../modules/volunteer/pages/VolunteerReportsPage';
+const VolunteerDashboardPage = lazy(() => import('../modules/volunteer/pages/VolunteerDashboardPage'));
+const VolunteerListPage = lazy(() => import('../modules/volunteer/pages/VolunteerListPage'));
+const VolunteerFormPage = lazy(() => import('../modules/volunteer/pages/VolunteerFormPage'));
+const VolunteerDetailPage = lazy(() => import('../modules/volunteer/pages/VolunteerDetailPage'));
+const VolunteerOrganizationPage = lazy(() => import('../modules/volunteer/pages/VolunteerOrganizationPage'));
+const VolunteerDeploymentPage = lazy(() => import('../modules/volunteer/pages/VolunteerDeploymentPage'));
+const VolunteerTrainingPage = lazy(() => import('../modules/volunteer/pages/VolunteerTrainingPage'));
+const VolunteerReportsPage = lazy(() => import('../modules/volunteer/pages/VolunteerReportsPage'));
 
 // Module 11: Workflow Management Pages
-import WorkflowDashboardPage from '../modules/workflow/pages/WorkflowDashboardPage';
-import WorkflowInstanceListPage from '../modules/workflow/pages/WorkflowInstanceListPage';
-import WorkflowSubmitPage from '../modules/workflow/pages/WorkflowSubmitPage';
-import WorkflowInstanceDetailPage from '../modules/workflow/pages/WorkflowInstanceDetailPage';
-import WorkflowConfigListPage from '../modules/workflow/pages/WorkflowConfigListPage';
-import WorkflowConfigFormPage from '../modules/workflow/pages/WorkflowConfigFormPage';
-import WorkflowDelegationPage from '../modules/workflow/pages/WorkflowDelegationPage';
+const WorkflowDashboardPage = lazy(() => import('../modules/workflow/pages/WorkflowDashboardPage'));
+const WorkflowInstanceListPage = lazy(() => import('../modules/workflow/pages/WorkflowInstanceListPage'));
+const WorkflowSubmitPage = lazy(() => import('../modules/workflow/pages/WorkflowSubmitPage'));
+const WorkflowInstanceDetailPage = lazy(() => import('../modules/workflow/pages/WorkflowInstanceDetailPage'));
+const WorkflowConfigListPage = lazy(() => import('../modules/workflow/pages/WorkflowConfigListPage'));
+const WorkflowConfigFormPage = lazy(() => import('../modules/workflow/pages/WorkflowConfigFormPage'));
+const WorkflowDelegationPage = lazy(() => import('../modules/workflow/pages/WorkflowDelegationPage'));
 
 // Module 12: User Management Pages
-import UserDashboardPage from '../modules/user-management/pages/UserDashboardPage';
-import UserListPage from '../modules/user-management/pages/UserListPage';
-import UserFormPage from '../modules/user-management/pages/UserFormPage';
-import UserDetailPage from '../modules/user-management/pages/UserDetailPage';
-import RolePermissionPage from '../modules/user-management/pages/RolePermissionPage';
-import OrganizationListPage from '../modules/user-management/pages/OrganizationListPage';
+const UserDashboardPage = lazy(() => import('../modules/user-management/pages/UserDashboardPage'));
+const UserListPage = lazy(() => import('../modules/user-management/pages/UserListPage'));
+const UserFormPage = lazy(() => import('../modules/user-management/pages/UserFormPage'));
+const UserDetailPage = lazy(() => import('../modules/user-management/pages/UserDetailPage'));
+const RolePermissionPage = lazy(() => import('../modules/user-management/pages/RolePermissionPage'));
+const OrganizationListPage = lazy(() => import('../modules/user-management/pages/OrganizationListPage'));
 
 // Module 13: Notification & Alert Management Pages
-import NotificationDashboardPage from '../modules/notification/pages/NotificationDashboardPage';
-import NotificationCenterPage from '../modules/notification/pages/NotificationCenterPage';
-import NotificationSendPage from '../modules/notification/pages/NotificationSendPage';
-import NotificationLogPage from '../modules/notification/pages/NotificationLogPage';
-import NotificationTemplatePage from '../modules/notification/pages/NotificationTemplatePage';
-import AlertManagementPage from '../modules/notification/pages/AlertManagementPage';
-import NotificationPreferencesPage from '../modules/notification/pages/NotificationPreferencesPage';
+const NotificationDashboardPage = lazy(() => import('../modules/notification/pages/NotificationDashboardPage'));
+const NotificationCenterPage = lazy(() => import('../modules/notification/pages/NotificationCenterPage'));
+const NotificationSendPage = lazy(() => import('../modules/notification/pages/NotificationSendPage'));
+const NotificationLogPage = lazy(() => import('../modules/notification/pages/NotificationLogPage'));
+const NotificationTemplatePage = lazy(() => import('../modules/notification/pages/NotificationTemplatePage'));
+const AlertManagementPage = lazy(() => import('../modules/notification/pages/AlertManagementPage'));
+const NotificationPreferencesPage = lazy(() => import('../modules/notification/pages/NotificationPreferencesPage'));
 
 // Module 14: Document Management (e-Docs) Pages
-import DocumentDashboardPage from '../modules/document/pages/DocumentDashboardPage';
-import DocumentListPage from '../modules/document/pages/DocumentListPage';
-import DocumentUploadPage from '../modules/document/pages/DocumentUploadPage';
-import DocumentDetailPage from '../modules/document/pages/DocumentDetailPage';
-import DocumentCategoryPage from '../modules/document/pages/DocumentCategoryPage';
+const DocumentDashboardPage = lazy(() => import('../modules/document/pages/DocumentDashboardPage'));
+const DocumentListPage = lazy(() => import('../modules/document/pages/DocumentListPage'));
+const DocumentUploadPage = lazy(() => import('../modules/document/pages/DocumentUploadPage'));
+const DocumentDetailPage = lazy(() => import('../modules/document/pages/DocumentDetailPage'));
+const DocumentCategoryPage = lazy(() => import('../modules/document/pages/DocumentCategoryPage'));
 
 // Module 15: Reporting & Analytics Pages
-import ReportingDashboardPage from '../modules/reporting/pages/ReportingDashboardPage';
-import GeographicalAnalyticsPage from '../modules/reporting/pages/GeographicalAnalyticsPage';
-import TimeAnalyticsPage from '../modules/reporting/pages/TimeAnalyticsPage';
-import ReportBuilderPage from '../modules/reporting/pages/ReportBuilderPage';
-import SitrepPage from '../modules/reporting/pages/SitrepPage';
-import ExportCenterPage from '../modules/reporting/pages/ExportCenterPage';
+const ReportingDashboardPage = lazy(() => import('../modules/reporting/pages/ReportingDashboardPage'));
+const GeographicalAnalyticsPage = lazy(() => import('../modules/reporting/pages/GeographicalAnalyticsPage'));
+const TimeAnalyticsPage = lazy(() => import('../modules/reporting/pages/TimeAnalyticsPage'));
+const ReportBuilderPage = lazy(() => import('../modules/reporting/pages/ReportBuilderPage'));
+const SitrepPage = lazy(() => import('../modules/reporting/pages/SitrepPage'));
+const ExportCenterPage = lazy(() => import('../modules/reporting/pages/ExportCenterPage'));
 
 // Module 16: Centralized Audit Trail Pages
-import AuditDashboardPage from '../modules/audit/pages/AuditDashboardPage';
-import AuditLogListPage from '../modules/audit/pages/AuditLogListPage';
-import AuditLogDetailPage from '../modules/audit/pages/AuditLogDetailPage';
-import AuditPiiAccessPage from '../modules/audit/pages/AuditPiiAccessPage';
-import AuditReportsPage from '../modules/audit/pages/AuditReportsPage';
+const AuditDashboardPage = lazy(() => import('../modules/audit/pages/AuditDashboardPage'));
+const AuditLogListPage = lazy(() => import('../modules/audit/pages/AuditLogListPage'));
+const AuditLogDetailPage = lazy(() => import('../modules/audit/pages/AuditLogDetailPage'));
+const AuditPiiAccessPage = lazy(() => import('../modules/audit/pages/AuditPiiAccessPage'));
+const AuditReportsPage = lazy(() => import('../modules/audit/pages/AuditReportsPage'));
 
 // GIS Subsystem
-import GisDashboardPage from '../modules/gis/pages/GisDashboardPage';
+const GisDashboardPage = lazy(() => import('../modules/gis/pages/GisDashboardPage'));
 
 // Module 17: Artificial Intelligence Features Pages
-import AiDecisionDashboardPage from '../modules/ai/pages/AiDecisionDashboardPage';
-import AiAssistantPage from '../modules/ai/pages/AiAssistantPage';
-import AiReportsPage from '../modules/ai/pages/AiReportsPage';
-import AiGovernanceConfigPage from '../modules/ai/pages/AiGovernanceConfigPage';
+const AiDecisionDashboardPage = lazy(() => import('../modules/ai/pages/AiDecisionDashboardPage'));
+const AiAssistantPage = lazy(() => import('../modules/ai/pages/AiAssistantPage'));
+const AiReportsPage = lazy(() => import('../modules/ai/pages/AiReportsPage'));
+const AiGovernanceConfigPage = lazy(() => import('../modules/ai/pages/AiGovernanceConfigPage'));
 
 export const AppRoutes = () => {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <Routes>
       {/* Public Authentication Routes */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/auth/callback" element={<CallbackPage />} />
@@ -923,7 +935,8 @@ export const AppRoutes = () => {
       {/* Error Routes */}
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 };
 

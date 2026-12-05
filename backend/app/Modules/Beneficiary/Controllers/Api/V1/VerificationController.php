@@ -57,12 +57,20 @@ class VerificationController extends Controller
      */
     public function finalApproval(Request $request, Household $household): JsonResponse
     {
+        $user = $request->user();
+
+        if (!$user->can('finalApprove', $household)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized: Final approval violates RBAC policy, jurisdiction scope, or 4-eye separation of duties.',
+            ], 403);
+        }
+
         $request->validate([
             'action' => 'required|in:APPROVE,REJECT',
             'remarks' => 'nullable|string|max:1000',
         ]);
 
-        $user = $request->user();
         $action = $request->input('action');
         $remarks = $request->input('remarks');
 

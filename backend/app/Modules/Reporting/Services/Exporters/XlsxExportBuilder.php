@@ -106,9 +106,10 @@ class XlsxExportBuilder
                     $writer->writeAttribute('t', 'n');
                     $writer->writeElement('v', (string) $value);
                 } else {
+                    $safeValue = \App\Core\Support\SpreadsheetSanitizer::sanitizeCell((string) $value);
                     $writer->writeAttribute('t', 'inlineStr');
                     $writer->startElement('is');
-                    $writer->writeElement('t', $this->sanitizeXmlString((string) $value));
+                    $writer->writeElement('t', $this->sanitizeXmlString($safeValue));
                     $writer->endElement();
                 }
 

@@ -150,45 +150,101 @@ class ReportingAggregationService
         return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($context, $tierLevel) {
             $units = $this->scopeFilter->getScopedUnits($context, $tierLevel);
 
-            // Load scoped raw datasets once in memory-efficient projections and roll up by ancestry_path prefix
-            $adminMap = AdministrativeUnit::query()->get(['id', 'ancestry_path'])->pluck('ancestry_path', 'id');
+            // Load lightweight unit ancestry lookup instead of loading full transactional datasets into PHP memory
+            $adminMap = AdministrativeUnit::query()->pluck('ancestry_path', 'id');
 
-            $households = $this->scopedHouseholdsQuery($context)
-                ->get(['id', 'administrative_unit_id', 'verification_status', 'vulnerability_score', 'is_female_headed', 'has_disabled', 'is_displaced', 'nid_verified', 'family_member_count']);
+            $hhTable = (new Household())->getTable();
+            $allocTable = (new ReliefAllocation())->getTable();
+            $itemTable = (new ReliefAllocationItem())->getTable();
+            $voucherTable = (new DistributionVoucher())->getTable();
 
-            $requisitions = $this->scopedRequisitionsQuery($context)
-                ->get(['id', 'administrative_unit_id', 'status', 'estimated_beneficiaries']);
+            // 1. Database-level aggregations grouped by administrative_unit_id
+            $householdAgg = $this->scopedHouseholdsQuery($context)
+                ->selectRaw(
+                    "{$hhTable}.administrative_unit_id as unit_id, " .
+                    "COUNT(*) as total_cnt, " .
+                    "SUM(CASE WHEN {$hhTable}.verification_status = 'APPROVED' THEN 1 ELSE 0 END) as approved_cnt, " .
+                    "SUM(CASE WHEN {$hhTable}.vulnerability_score >= 60 THEN 1 ELSE 0 END) as vulnerable_cnt, " .
+                    "SUM(CASE WHEN {$hhTable}.is_female_headed THEN 1 ELSE 0 END) as female_cnt, " .
+                    "SUM(CASE WHEN {$hhTable}.has_disabled THEN 1 ELSE 0 END) as disabled_cnt, " .
+                    "SUM(CASE WHEN {$hhTable}.is_displaced THEN 1 ELSE 0 END) as displaced_cnt"
+                )
+                ->groupBy("{$hhTable}.administrative_unit_id")
+                ->get();
 
-            $allocations = $this->scopedAllocationsQuery($context)
-                ->with('items:id,relief_allocation_id,quantity_allocated,quantity_distributed')
-                ->get(['id', 'administrative_unit_id', 'status']);
+            $reqCounts = $this->scopedRequisitionsQuery($context)
+                ->selectRaw('administrative_unit_id as unit_id, COUNT(*) as cnt')
+                ->groupBy('administrative_unit_id')
+                ->pluck('cnt', 'unit_id');
 
-            $vouchers = $this->scopedVouchersQuery($context)
-                ->where('is_voided', false)
-                ->get(['id', 'household_id', 'quantity_disbursed', 'verified_by_tag_officer']);
-            $householdUnitLookup = $households->pluck('administrative_unit_id', 'id');
+            $allocCounts = $this->scopedAllocationsQuery($context)
+                ->selectRaw("{$allocTable}.administrative_unit_id as unit_id, COUNT(*) as cnt")
+                ->groupBy("{$allocTable}.administrative_unit_id")
+                ->pluck('cnt', 'unit_id');
 
-            $assessments = $this->scopedDamageQuery($context)
-                ->get(['id', 'administrative_unit_id', 'verification_status', 'affected_households', 'affected_population', 'total_estimated_loss_bdt']);
+            $allocItemAgg = $this->scopedAllocationsQuery($context)
+                ->join("{$itemTable} as agg_item", 'agg_item.relief_allocation_id', '=', "{$allocTable}.id")
+                ->selectRaw("{$allocTable}.administrative_unit_id as unit_id, COALESCE(SUM(agg_item.quantity_allocated), 0) as qty_alloc, COALESCE(SUM(agg_item.quantity_distributed), 0) as qty_dist")
+                ->groupBy("{$allocTable}.administrative_unit_id")
+                ->get();
 
-            $warehouses = $this->scopeFilter->applyAdminUnitScope(Warehouse::query()->where('is_active', true), $context)
-                ->get(['id', 'administrative_unit_id']);
+            $voucherCounts = $this->scopedVouchersQuery($context)
+                ->where("{$voucherTable}.is_voided", false)
+                ->join("{$hhTable} as agg_hh", 'agg_hh.id', '=', "{$voucherTable}.household_id")
+                ->selectRaw('agg_hh.administrative_unit_id as unit_id, COUNT(*) as cnt')
+                ->groupBy('agg_hh.administrative_unit_id')
+                ->pluck('cnt', 'unit_id');
 
-            $projects = $this->scopedProjectsQuery($context)
-                ->get(['id', 'administrative_unit_id', 'status', 'approved_budget_bdt']);
+            $reportableStatuses = DamageAssessment::REPORTABLE_STATUSES;
+            $statusPlaceholders = implode(',', array_fill(0, count($reportableStatuses), '?'));
+            $damageBindings = array_merge(
+                $reportableStatuses,
+                $reportableStatuses,
+                $reportableStatuses,
+                $reportableStatuses,
+                $reportableStatuses
+            );
+            $damageAgg = $this->scopedDamageQuery($context)
+                ->selectRaw(
+                    "administrative_unit_id as unit_id, " .
+                    "SUM(CASE WHEN verification_status IN ({$statusPlaceholders}) THEN 1 ELSE 0 END) as verified_cnt, " .
+                    "SUM(CASE WHEN verification_status NOT IN ({$statusPlaceholders}) OR verification_status IS NULL THEN 1 ELSE 0 END) as unverified_cnt, " .
+                    "COALESCE(SUM(CASE WHEN verification_status IN ({$statusPlaceholders}) THEN affected_households ELSE 0 END), 0) as verified_aff_hh, " .
+                    "COALESCE(SUM(CASE WHEN verification_status IN ({$statusPlaceholders}) THEN total_estimated_loss_bdt ELSE 0 END), 0) as verified_loss, " .
+                    "COALESCE(SUM(CASE WHEN verification_status NOT IN ({$statusPlaceholders}) OR verification_status IS NULL THEN total_estimated_loss_bdt ELSE 0 END), 0) as unverified_loss",
+                    $damageBindings
+                )
+                ->groupBy('administrative_unit_id')
+                ->get();
 
-            $operations = $this->scopedResponseOperationsQuery($context)
-                ->get(['id', 'administrative_unit_id', 'status']);
+            $warehouseCounts = $this->scopeFilter->applyAdminUnitScope(Warehouse::query()->where('is_active', true), $context)
+                ->selectRaw('administrative_unit_id as unit_id, COUNT(*) as cnt')
+                ->groupBy('administrative_unit_id')
+                ->pluck('cnt', 'unit_id');
 
-            $volunteers = $this->scopedVolunteersQuery($context)
-                ->get(['id', 'administrative_unit_id', 'overall_verification_status', 'availability_status']);
+            $projectCounts = $this->scopedProjectsQuery($context)
+                ->selectRaw('administrative_unit_id as unit_id, COUNT(*) as cnt')
+                ->groupBy('administrative_unit_id')
+                ->pluck('cnt', 'unit_id');
+
+            $operationCounts = $this->scopedResponseOperationsQuery($context)
+                ->selectRaw('administrative_unit_id as unit_id, COUNT(*) as cnt')
+                ->groupBy('administrative_unit_id')
+                ->pluck('cnt', 'unit_id');
+
+            $volunteerCounts = $this->scopedVolunteersQuery($context)
+                ->selectRaw('administrative_unit_id as unit_id, COUNT(*) as cnt')
+                ->groupBy('administrative_unit_id')
+                ->pluck('cnt', 'unit_id');
 
             $disasterLocationsTable = DB::getDriverName() === 'pgsql' ? 'disaster.disaster_locations' : 'disaster_locations';
             $disasterLocRows = DB::table($disasterLocationsTable)
                 ->when($context['disaster_event_id'], fn ($q, $id) => $q->where('disaster_event_id', $id))
-                ->get(['disaster_event_id', 'administrative_unit_id']);
+                ->select(['disaster_event_id', 'administrative_unit_id'])
+                ->distinct()
+                ->get();
 
-            // Index target units by normalized ancestry_path for O(N + U) single-pass rollup
+            // Index target units by normalized ancestry_path for O(U) hierarchical rollup
             $unitBuckets = [];
             $disasterSetsByPath = [];
             foreach ($units as $unit) {
@@ -241,84 +297,73 @@ class ReportingAggregationService
                 }
             }
 
-            foreach ($households as $hh) {
-                foreach ($matchingTargetPaths($hh->administrative_unit_id) as $pathKey) {
-                    $unitBuckets[$pathKey]['households_total']++;
-                    if ($hh->verification_status === 'APPROVED') {
-                        $unitBuckets[$pathKey]['households_approved']++;
-                    }
-                    if ((float) $hh->vulnerability_score >= 60) {
-                        $unitBuckets[$pathKey]['vulnerable_households']++;
-                    }
-                    if ($hh->is_female_headed) {
-                        $unitBuckets[$pathKey]['female_headed_households']++;
-                    }
-                    if ($hh->has_disabled) {
-                        $unitBuckets[$pathKey]['disabled_households']++;
-                    }
-                    if ($hh->is_displaced) {
-                        $unitBuckets[$pathKey]['displaced_households']++;
-                    }
+            foreach ($householdAgg as $agg) {
+                foreach ($matchingTargetPaths($agg->unit_id) as $pathKey) {
+                    $unitBuckets[$pathKey]['households_total'] += (int) $agg->total_cnt;
+                    $unitBuckets[$pathKey]['households_approved'] += (int) $agg->approved_cnt;
+                    $unitBuckets[$pathKey]['vulnerable_households'] += (int) $agg->vulnerable_cnt;
+                    $unitBuckets[$pathKey]['female_headed_households'] += (int) $agg->female_cnt;
+                    $unitBuckets[$pathKey]['disabled_households'] += (int) $agg->disabled_cnt;
+                    $unitBuckets[$pathKey]['displaced_households'] += (int) $agg->displaced_cnt;
                 }
             }
 
-            foreach ($requisitions as $req) {
-                foreach ($matchingTargetPaths($req->administrative_unit_id) as $pathKey) {
-                    $unitBuckets[$pathKey]['relief_requisitions']++;
+            foreach ($reqCounts as $unitId => $cnt) {
+                foreach ($matchingTargetPaths((string) $unitId) as $pathKey) {
+                    $unitBuckets[$pathKey]['relief_requisitions'] += (int) $cnt;
                 }
             }
 
-            foreach ($allocations as $alloc) {
-                $allocQty = (float) $alloc->items->sum('quantity_allocated');
-                $distQty = (float) $alloc->items->sum('quantity_distributed');
-                foreach ($matchingTargetPaths($alloc->administrative_unit_id) as $pathKey) {
-                    $unitBuckets[$pathKey]['relief_allocations']++;
-                    $unitBuckets[$pathKey]['relief_qty_allocated'] += $allocQty;
-                    $unitBuckets[$pathKey]['relief_qty_distributed'] += $distQty;
+            foreach ($allocCounts as $unitId => $cnt) {
+                foreach ($matchingTargetPaths((string) $unitId) as $pathKey) {
+                    $unitBuckets[$pathKey]['relief_allocations'] += (int) $cnt;
                 }
             }
 
-            foreach ($vouchers as $v) {
-                $hhUnitId = $householdUnitLookup[$v->household_id] ?? null;
-                foreach ($matchingTargetPaths($hhUnitId) as $pathKey) {
-                    $unitBuckets[$pathKey]['vouchers_issued']++;
+            foreach ($allocItemAgg as $agg) {
+                foreach ($matchingTargetPaths($agg->unit_id) as $pathKey) {
+                    $unitBuckets[$pathKey]['relief_qty_allocated'] += (float) $agg->qty_alloc;
+                    $unitBuckets[$pathKey]['relief_qty_distributed'] += (float) $agg->qty_dist;
                 }
             }
 
-            foreach ($assessments as $dmg) {
-                $isVerified = in_array($dmg->verification_status, DamageAssessment::REPORTABLE_STATUSES, true);
-                $loss = (float) $dmg->total_estimated_loss_bdt;
-                $affHh = (int) $dmg->affected_households;
-                foreach ($matchingTargetPaths($dmg->administrative_unit_id) as $pathKey) {
-                    if ($isVerified) {
-                        $unitBuckets[$pathKey]['verified_damage_assessments']++;
-                        $unitBuckets[$pathKey]['verified_affected_households'] += $affHh;
-                        $unitBuckets[$pathKey]['verified_damage_loss_bdt'] += $loss;
-                    } else {
-                        $unitBuckets[$pathKey]['unverified_damage_assessments']++;
-                        $unitBuckets[$pathKey]['unverified_damage_loss_bdt'] += $loss;
-                    }
+            foreach ($voucherCounts as $unitId => $cnt) {
+                foreach ($matchingTargetPaths((string) $unitId) as $pathKey) {
+                    $unitBuckets[$pathKey]['vouchers_issued'] += (int) $cnt;
                 }
             }
 
-            foreach ($warehouses as $w) {
-                foreach ($matchingTargetPaths($w->administrative_unit_id) as $pathKey) {
-                    $unitBuckets[$pathKey]['warehouses_count']++;
+            foreach ($damageAgg as $agg) {
+                foreach ($matchingTargetPaths($agg->unit_id) as $pathKey) {
+                    $unitBuckets[$pathKey]['verified_damage_assessments'] += (int) $agg->verified_cnt;
+                    $unitBuckets[$pathKey]['unverified_damage_assessments'] += (int) $agg->unverified_cnt;
+                    $unitBuckets[$pathKey]['verified_affected_households'] += (int) $agg->verified_aff_hh;
+                    $unitBuckets[$pathKey]['verified_damage_loss_bdt'] += (float) $agg->verified_loss;
+                    $unitBuckets[$pathKey]['unverified_damage_loss_bdt'] += (float) $agg->unverified_loss;
                 }
             }
-            foreach ($projects as $p) {
-                foreach ($matchingTargetPaths($p->administrative_unit_id) as $pathKey) {
-                    $unitBuckets[$pathKey]['projects_count']++;
+
+            foreach ($warehouseCounts as $unitId => $cnt) {
+                foreach ($matchingTargetPaths((string) $unitId) as $pathKey) {
+                    $unitBuckets[$pathKey]['warehouses_count'] += (int) $cnt;
                 }
             }
-            foreach ($operations as $o) {
-                foreach ($matchingTargetPaths($o->administrative_unit_id) as $pathKey) {
-                    $unitBuckets[$pathKey]['response_operations_count']++;
+
+            foreach ($projectCounts as $unitId => $cnt) {
+                foreach ($matchingTargetPaths((string) $unitId) as $pathKey) {
+                    $unitBuckets[$pathKey]['projects_count'] += (int) $cnt;
                 }
             }
-            foreach ($volunteers as $vol) {
-                foreach ($matchingTargetPaths($vol->administrative_unit_id) as $pathKey) {
-                    $unitBuckets[$pathKey]['volunteers_count']++;
+
+            foreach ($operationCounts as $unitId => $cnt) {
+                foreach ($matchingTargetPaths((string) $unitId) as $pathKey) {
+                    $unitBuckets[$pathKey]['response_operations_count'] += (int) $cnt;
+                }
+            }
+
+            foreach ($volunteerCounts as $unitId => $cnt) {
+                foreach ($matchingTargetPaths((string) $unitId) as $pathKey) {
+                    $unitBuckets[$pathKey]['volunteers_count'] += (int) $cnt;
                 }
             }
 

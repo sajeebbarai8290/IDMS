@@ -3,6 +3,7 @@
 namespace App\Modules\Beneficiary\Controllers\Api\V1;
 
 use App\Modules\Beneficiary\Models\DuplicateSuspect;
+use App\Modules\Beneficiary\Models\Household;
 use App\Modules\Beneficiary\Requests\ResolveDuplicateRequest;
 use App\Modules\Beneficiary\Resources\DuplicateSuspectResource;
 use App\Modules\Beneficiary\Services\DuplicateDetectionService;
@@ -22,6 +23,13 @@ class DuplicateDetectionController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+
+        if (!$user || $user->hasRole('ROLE_EXTERNAL_PARTNER') || !$user->can('viewAny', Household::class)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized. Duplicate suspect queue access is restricted to authorized officers.',
+            ], 403);
+        }
 
         $query = DuplicateSuspect::with(['household.administrativeUnit', 'matchedHousehold.administrativeUnit', 'reviewer'])
             ->whereHas('household', function ($q) use ($user) {

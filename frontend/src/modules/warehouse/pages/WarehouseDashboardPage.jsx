@@ -41,8 +41,8 @@ export const WarehouseDashboardPage = () => {
 
   const handleExportCsv = async () => {
     try {
-      const res = await warehouseApi.exportLedgerCsv();
-      triggerWarehouseBlobDownload(res.data, 'idms-warehouse-ledger.csv');
+      const blob = await warehouseApi.exportLedgerCsv();
+      triggerWarehouseBlobDownload(blob, 'idms-warehouse-ledger.csv');
     } catch (err) {
       setFeedback({
         variant: 'danger',

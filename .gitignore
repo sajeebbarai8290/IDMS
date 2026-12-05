@@ -46,9 +46,14 @@ coverage/
 .phpunit.cache/
 
 # Local database dumps and backups
-/database/backups/
+/database/backups/archives/
+!/database/backups/*.ps1
+!/database/backups/*.sh
+!/database/backups/README.md
 *.sql
 *.dump
+*.dump.sha256
+*.manifest.json
 *.bak
 
 # Local runtime files

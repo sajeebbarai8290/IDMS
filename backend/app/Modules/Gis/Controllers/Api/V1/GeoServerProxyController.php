@@ -40,10 +40,14 @@ class GeoServerProxyController extends Controller
                 ->header('Content-Type', $result['content_type']);
         } catch (\Throwable $e) {
             $msg = strtolower($e->getMessage());
-            $statusCode = (str_contains($msg, 'permission')
-                || str_contains($msg, 'beneficiar')
-                || str_contains($msg, 'personal location')
-                || str_contains($msg, 'allowlist')) ? 403 : 502;
+            $statusCode = match (true) {
+                str_contains($msg, 'cql_filter') => 422,
+                str_contains($msg, 'permission')
+                    || str_contains($msg, 'beneficiar')
+                    || str_contains($msg, 'personal location')
+                    || str_contains($msg, 'allowlist') => 403,
+                default => 502,
+            };
 
             return response()->json([
                 'success' => false,

@@ -2,160 +2,80 @@ import apiClient from './axiosClient';
 import { ENDPOINTS } from './endpoints';
 
 export const warehouseApi = {
-  getDashboard: async () => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.DASHBOARD);
-    return data;
-  },
+  getDashboard: () => apiClient.get(ENDPOINTS.WAREHOUSE.DASHBOARD),
 
-  getLookups: async () => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.LOOKUPS);
-    return data;
-  },
+  getLookups: () => apiClient.get(ENDPOINTS.WAREHOUSE.LOOKUPS),
 
-  getGeoJson: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.GEOJSON, { params });
-    return data;
-  },
+  getGeoJson: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.GEOJSON, { params }),
 
-  getAlerts: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.ALERTS, { params });
-    return data;
-  },
+  getAlerts: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.ALERTS, { params }),
 
-  getReports: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.REPORTS, { params });
-    return data;
-  },
+  getReports: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.REPORTS, { params }),
 
-  exportLedgerCsv: async (params = {}) => {
-    return apiClient.get(ENDPOINTS.WAREHOUSE.EXPORT_LEDGER, {
+  exportLedgerCsv: (params = {}) =>
+    apiClient.get(ENDPOINTS.WAREHOUSE.EXPORT_LEDGER, {
       params,
       responseType: 'blob',
-    });
-  },
+    }),
 
   // Facilities
-  getFacilities: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.FACILITIES, { params });
-    return data;
-  },
+  getFacilities: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.FACILITIES, { params }),
 
-  getFacility: async (id) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.FACILITY_DETAIL(id));
-    return data;
-  },
+  getFacility: (id) => apiClient.get(ENDPOINTS.WAREHOUSE.FACILITY_DETAIL(id)),
 
-  createFacility: async (payload) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.FACILITIES, payload);
-    return data;
-  },
+  createFacility: (payload) => apiClient.post(ENDPOINTS.WAREHOUSE.FACILITIES, payload),
 
-  updateFacility: async (id, payload) => {
-    const { data } = await apiClient.put(ENDPOINTS.WAREHOUSE.FACILITY_DETAIL(id), payload);
-    return data;
-  },
+  updateFacility: (id, payload) => apiClient.put(ENDPOINTS.WAREHOUSE.FACILITY_DETAIL(id), payload),
 
   // Items / Commodities
-  getItems: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.ITEMS, { params });
-    return data;
-  },
+  getItems: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.ITEMS, { params }),
 
-  createItem: async (payload) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.ITEMS, payload);
-    return data;
-  },
+  createItem: (payload) => apiClient.post(ENDPOINTS.WAREHOUSE.ITEMS, payload),
 
-  updateItem: async (id, payload) => {
-    const { data } = await apiClient.put(ENDPOINTS.WAREHOUSE.ITEM_DETAIL(id), payload);
-    return data;
-  },
+  updateItem: (id, payload) => apiClient.put(ENDPOINTS.WAREHOUSE.ITEM_DETAIL(id), payload),
 
   // Stock Balances & Ledger
-  getInventories: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.INVENTORIES, { params });
-    return data;
-  },
+  getInventories: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.INVENTORIES, { params }),
 
-  getTransactions: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.TRANSACTIONS, { params });
-    return data;
-  },
+  getTransactions: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.TRANSACTIONS, { params }),
 
-  recordAdjustment: async (payload) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.TRANSACTION_ADJUSTMENT, payload);
-    return data;
-  },
+  recordAdjustment: (payload) => apiClient.post(ENDPOINTS.WAREHOUSE.TRANSACTION_ADJUSTMENT, payload),
 
   // Procurement & Receiving (GRN)
-  getReceipts: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.RECEIPTS, { params });
-    return data;
-  },
+  getReceipts: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.RECEIPTS, { params }),
 
-  createReceipt: async (formDataOrPayload) => {
+  createReceipt: (formDataOrPayload) => {
     const config = formDataOrPayload instanceof FormData
       ? { headers: { 'Content-Type': 'multipart/form-data' } }
       : {};
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.RECEIPTS, formDataOrPayload, config);
-    return data;
+    return apiClient.post(ENDPOINTS.WAREHOUSE.RECEIPTS, formDataOrPayload, config);
   },
 
-  verifyReceipt: async (id, payload = {}) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.RECEIPT_VERIFY(id), payload);
-    return data;
-  },
+  verifyReceipt: (id, payload = {}) => apiClient.post(ENDPOINTS.WAREHOUSE.RECEIPT_VERIFY(id), payload),
 
-  rejectReceipt: async (id, payload) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.RECEIPT_REJECT(id), payload);
-    return data;
-  },
+  rejectReceipt: (id, payload) => apiClient.post(ENDPOINTS.WAREHOUSE.RECEIPT_REJECT(id), payload),
 
-  downloadReceiptAttachment: async (id) => {
-    return apiClient.get(ENDPOINTS.WAREHOUSE.RECEIPT_ATTACHMENT(id), {
+  downloadReceiptAttachment: (id) =>
+    apiClient.get(ENDPOINTS.WAREHOUSE.RECEIPT_ATTACHMENT(id), {
       responseType: 'blob',
-    });
-  },
+    }),
 
   // Inter-Warehouse Transfers
-  getTransfers: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.TRANSFERS, { params });
-    return data;
-  },
+  getTransfers: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.TRANSFERS, { params }),
 
-  createTransfer: async (payload) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFERS, payload);
-    return data;
-  },
+  createTransfer: (payload) => apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFERS, payload),
 
-  approveTransfer: async (id) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_APPROVE(id));
-    return data;
-  },
+  approveTransfer: (id) => apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_APPROVE(id)),
 
-  dispatchTransfer: async (id, payload = {}) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_DISPATCH(id), payload);
-    return data;
-  },
+  dispatchTransfer: (id, payload = {}) => apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_DISPATCH(id), payload),
 
-  receiveTransfer: async (id, payload = {}) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_RECEIVE(id), payload);
-    return data;
-  },
+  receiveTransfer: (id, payload = {}) => apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_RECEIVE(id), payload),
 
-  cancelTransfer: async (id, payload) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_CANCEL(id), payload);
-    return data;
-  },
+  cancelTransfer: (id, payload) => apiClient.post(ENDPOINTS.WAREHOUSE.TRANSFER_CANCEL(id), payload),
 
   // Relief Allocation Integration
-  getReliefAllocations: async (params = {}) => {
-    const { data } = await apiClient.get(ENDPOINTS.WAREHOUSE.RELIEF_ALLOCATIONS, { params });
-    return data;
-  },
+  getReliefAllocations: (params = {}) => apiClient.get(ENDPOINTS.WAREHOUSE.RELIEF_ALLOCATIONS, { params }),
 
-  issueAgainstReliefAllocation: async (allocationId, payload) => {
-    const { data } = await apiClient.post(ENDPOINTS.WAREHOUSE.RELIEF_ISSUE(allocationId), payload);
-    return data;
-  },
+  issueAgainstReliefAllocation: (allocationId, payload) =>
+    apiClient.post(ENDPOINTS.WAREHOUSE.RELIEF_ISSUE(allocationId), payload),
 };

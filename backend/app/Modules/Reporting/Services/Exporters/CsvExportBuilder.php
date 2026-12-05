@@ -56,6 +56,12 @@ class CsvExportBuilder
 
     protected function putCsvRow($handle, array $fields): void
     {
-        fputcsv($handle, $fields, ',', '"', '');
+        fputcsv(
+            $handle,
+            \App\Core\Support\SpreadsheetSanitizer::sanitizeRow($fields),
+            ',',
+            '"',
+            ''
+        );
     }
 }

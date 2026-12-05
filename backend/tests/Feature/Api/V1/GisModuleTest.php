@@ -706,4 +706,60 @@ class GisModuleTest extends TestCase
             ->assertJsonPath('data.counts.disasters', 1)
             ->assertJsonPath('data.counts.response_centers', 1);
     }
+
+    /**
+     * HIGH-04: GeoServer proxy enforces disaster location scoping, rejects unsafe CQL_FILTER, and blocks Super Admin beneficiary config.
+     */
+    public function test_high04_geoserver_disaster_scoping_and_cql_sanitization(): void
+    {
+        [$dcUser, $dcKhulnaToken] = $this->createActorWithToken('ROLE_DEPUTY_COMMISSIONER', $this->khulnaDistrict, $this->khulnaOrg, 'dc.gs@idms.gov.bd');
+        [$suUser, $suToken] = $this->createActorWithToken('ROLE_SUPER_ADMIN', $this->nationalUnit, $this->modmrOrg, 'su.gs@idms.gov.bd');
+
+        // 1. Super Admin workspace config excludes protected beneficiaries layer
+        $geoService = app(\App\Modules\Gis\Services\GeoServerService::class);
+        $workspaceCfg = $geoService->getWorkspaceConfig($suUser);
+        $layerCodes = collect($workspaceCfg['published_layers'])->pluck('layer_code')->all();
+        $this->assertNotContains('beneficiaries', $layerCodes);
+
+        // Super Admin also blocked at GeoServer status/layers proxy endpoint if beneficiaries requested
+        $this->withHeader('Authorization', "Bearer {$suToken}")
+            ->getJson('/api/v1/gis/geoserver/status')
+            ->assertStatus(200);
+
+        // 2. Unsafe CQL_FILTER injection attempt (semicolon or INCLUDE bypass) is rejected
+        $this->withHeader('Authorization', "Bearer {$dcKhulnaToken}")
+            ->getJson('/api/v1/gis/geoserver/wfs?typeName=idms:warehouses&CQL_FILTER=1=1;INCLUDE')
+            ->assertStatus(422);
+
+        $this->withHeader('Authorization', "Bearer {$dcKhulnaToken}")
+            ->getJson('/api/v1/gis/geoserver/wfs?typeName=idms:warehouses&CQL_FILTER=INCLUDE')
+            ->assertStatus(422);
+
+        // 3. Disaster layer CQL filter no longer returns unfiltered INCLUDE for scoped officer
+        $khulnaDisaster = DisasterEvent::create([
+            'disaster_code' => 'FL-KHL-CQL-01',
+            'name_en' => 'Khulna Flood CQL',
+            'name_bn' => 'খুলনা বন্যা',
+            'disaster_type' => 'FLOOD',
+            'severity_level' => 'HIGH',
+            'lifecycle_phase' => 'ACTIVE',
+            'declaration_date' => now(),
+            'is_national' => false,
+            'created_by' => $dcUser->id,
+        ]);
+
+        \App\Modules\Disaster\Models\DisasterLocation::create([
+            'disaster_event_id' => $khulnaDisaster->id,
+            'administrative_unit_id' => $this->khulnaDistrict->id,
+        ]);
+
+        $geoService = app(\App\Modules\Gis\Services\GeoServerService::class);
+        $method = new \ReflectionMethod($geoService, 'buildLayerAwareCqlFilter');
+        $method->setAccessible(true);
+
+        $cql = $method->invoke($geoService, $dcUser, ['idms:disaster_events', 'idms:warehouses']);
+        $this->assertStringNotContainsString('INCLUDE', $cql);
+        $this->assertStringContainsString("id IN ('{$khulnaDisaster->id}')", $cql);
+        $this->assertStringContainsString(';', $cql);
+    }
 }

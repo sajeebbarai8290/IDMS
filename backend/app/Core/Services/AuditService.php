@@ -173,20 +173,7 @@ class AuditService
         ];
 
         $enhancedColumnsAvailable = $this->hasEnhancedColumns();
-        if ($enhancedColumnsAvailable) {
-            $latest = AuditLog::query()
-                ->whereNotNull('checksum_sha256')
-                ->orderByDesc('sequence_no')
-                ->orderByDesc('created_at')
-                ->first(['sequence_no', 'checksum_sha256']);
-
-            $sequenceNo = ($latest?->sequence_no ?? 0) + 1;
-            $previousChecksum = $latest?->checksum_sha256;
-
-            $attributes['sequence_no'] = $sequenceNo;
-            $attributes['previous_checksum_sha256'] = $previousChecksum;
-            $attributes['checksum_sha256'] = $this->computeChecksum($attributes);
-        } else {
+        if (!$enhancedColumnsAvailable) {
             // Fallback for early tests/migrations before enhancement migration runs
             $attributes = array_intersect_key($attributes, array_flip([
                 'id',
@@ -201,9 +188,33 @@ class AuditService
                 'user_agent',
                 'created_at',
             ]));
+
+            return AuditLog::create($attributes);
         }
 
-        return AuditLog::create($attributes);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($attributes) {
+            $connection = \Illuminate\Support\Facades\DB::connection();
+            if ($connection->getDriverName() === 'pgsql') {
+                // Serialize audit chain appends across concurrent workers without table locks
+                $connection->statement('SELECT pg_advisory_xact_lock(?)', [910202616]);
+            }
+
+            $latest = AuditLog::query()
+                ->whereNotNull('checksum_sha256')
+                ->orderByDesc('sequence_no')
+                ->orderByDesc('created_at')
+                ->lockForUpdate()
+                ->first(['sequence_no', 'checksum_sha256']);
+
+            $sequenceNo = ($latest?->sequence_no ?? 0) + 1;
+            $previousChecksum = $latest?->checksum_sha256;
+
+            $attributes['sequence_no'] = $sequenceNo;
+            $attributes['previous_checksum_sha256'] = $previousChecksum;
+            $attributes['checksum_sha256'] = $this->computeChecksum($attributes);
+
+            return AuditLog::create($attributes);
+        });
     }
 
     /**

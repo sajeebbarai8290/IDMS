@@ -2,7 +2,14 @@ import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import {
+  canDecryptPii,
+  canFinalApproveBeneficiaries,
+  canReviewDuplicates,
+  canUpdateBeneficiaries,
+} from '../utils/beneficiaryPermissions';
 import VulnerabilityBadge from '../components/VulnerabilityBadge';
 import VerificationStatusBadge from '../components/VerificationStatusBadge';
 import PiiRevealModal from '../components/PiiRevealModal';
@@ -12,6 +19,7 @@ import AlertBanner from '../../../components/common/AlertBanner';
 export const BeneficiaryDetailPage = () => {
   const { id } = useParams();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { lang, t } = useLanguage();
 
   const [addMemberModal, setAddMemberModal] = useState(false);
@@ -142,6 +150,10 @@ export const BeneficiaryDetailPage = () => {
   }
 
   const h = householdData;
+  const canUpdate = canUpdateBeneficiaries(user);
+  const canRevealPii = canDecryptPii(user);
+  const canApprove = canFinalApproveBeneficiaries(user, h.creator?.id);
+  const canReviewDedup = canReviewDuplicates(user);
 
   return (
     <div className="container-fluid py-2" style={{ maxWidth: '1200px' }}>
@@ -169,45 +181,55 @@ export const BeneficiaryDetailPage = () => {
 
         {/* Action Buttons Toolbar */}
         <div className="d-flex flex-wrap gap-2">
-          <PiiRevealModal
-            householdId={h.id}
-            maskedNid={h.hoh_nid_masked}
-            maskedMobile={h.hoh_mobile_masked}
-          />
+          {canRevealPii && (
+            <PiiRevealModal
+              householdId={h.id}
+              maskedNid={h.hoh_nid_masked}
+              maskedMobile={h.hoh_mobile_masked}
+            />
+          )}
 
-          <Link to={`/beneficiary/households/${h.id}/edit`} className="btn btn-outline-secondary btn-sm">
-            <i className="bi bi-pencil me-1"></i> {t('সম্পাদনা', 'Edit')}
-          </Link>
+          {canUpdate && (
+            <>
+              <Link to={`/beneficiary/households/${h.id}/edit`} className="btn btn-outline-secondary btn-sm">
+                <i className="bi bi-pencil me-1"></i> {t('সম্পাদনা', 'Edit')}
+              </Link>
 
-          <button
-            type="button"
-            className="btn btn-outline-primary btn-sm"
-            onClick={() => setVerifyModal(true)}
-          >
-            <i className="bi bi-check-circle me-1"></i> {t('মাঠ যাচাই (Verify Step)', 'Field Verification')}
-          </button>
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm"
+                onClick={() => setVerifyModal(true)}
+              >
+                <i className="bi bi-check-circle me-1"></i> {t('মাঠ যাচাই (Verify Step)', 'Field Verification')}
+              </button>
+            </>
+          )}
 
-          <button
-            type="button"
-            className="btn btn-success btn-sm shadow-sm"
-            onClick={() => {
-              setApprovalAction('APPROVE');
-              setApprovalModal(true);
-            }}
-          >
-            <i className="bi bi-patch-check-fill me-1"></i> {t('চূড়ান্ত অনুমোদন', 'Final Approval')}
-          </button>
+          {canApprove && (
+            <>
+              <button
+                type="button"
+                className="btn btn-success btn-sm shadow-sm"
+                onClick={() => {
+                  setApprovalAction('APPROVE');
+                  setApprovalModal(true);
+                }}
+              >
+                <i className="bi bi-patch-check-fill me-1"></i> {t('চূড়ান্ত অনুমোদন', 'Final Approval')}
+              </button>
 
-          <button
-            type="button"
-            className="btn btn-outline-danger btn-sm"
-            onClick={() => {
-              setApprovalAction('REJECT');
-              setApprovalModal(true);
-            }}
-          >
-            <i className="bi bi-x-circle me-1"></i> {t('বাতিল', 'Reject')}
-          </button>
+              <button
+                type="button"
+                className="btn btn-outline-danger btn-sm"
+                onClick={() => {
+                  setApprovalAction('REJECT');
+                  setApprovalModal(true);
+                }}
+              >
+                <i className="bi bi-x-circle me-1"></i> {t('বাতিল', 'Reject')}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -222,9 +244,11 @@ export const BeneficiaryDetailPage = () => {
               `This household partially or exactly matches ${h.duplicate_suspects.length} record(s) in the master database.`
             )}
           </div>
-          <Link to="/beneficiary/duplicates" className="btn btn-danger btn-sm">
-            {t('পর্যালোচনা করুন', 'Review')}
-          </Link>
+          {canReviewDedup && (
+            <Link to="/beneficiary/duplicates" className="btn btn-danger btn-sm">
+              {t('পর্যালোচনা করুন', 'Review')}
+            </Link>
+          )}
         </div>
       )}
 
@@ -435,13 +459,15 @@ export const BeneficiaryDetailPage = () => {
             <div className="tab-pane fade show active" id="tabMembers">
               <div className="d-flex justify-content-between align-items-center mb-3">
                 <h6 className="fw-bold mb-0">{t('নির্ভরশীল সদস্যদের রোস্টার', 'Dependent Members Roster')}</h6>
-                <button
-                  type="button"
-                  className="btn btn-outline-primary btn-sm"
-                  onClick={() => setAddMemberModal(true)}
-                >
-                  <i className="bi bi-plus-lg me-1"></i> {t('সদস্য যোগ করুন', 'Add Member')}
-                </button>
+                {canUpdate && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm"
+                    onClick={() => setAddMemberModal(true)}
+                  >
+                    <i className="bi bi-plus-lg me-1"></i> {t('সদস্য যোগ করুন', 'Add Member')}
+                  </button>
+                )}
               </div>
 
               {h.members && h.members.length > 0 ? (
@@ -491,14 +517,18 @@ export const BeneficiaryDetailPage = () => {
                             )}
                           </td>
                           <td className="text-end">
-                            <button
-                              type="button"
-                              className="btn btn-outline-danger btn-sm"
-                              title={t('সদস্য মুছে ফেলুন', 'Remove Member')}
-                              onClick={() => removeMemberMutation.mutate(m.id)}
-                            >
-                              <i className="bi bi-trash"></i>
-                            </button>
+                            {canUpdate ? (
+                              <button
+                                type="button"
+                                className="btn btn-outline-danger btn-sm"
+                                title={t('সদস্য মুছে ফেলুন', 'Remove Member')}
+                                onClick={() => removeMemberMutation.mutate(m.id)}
+                              >
+                                <i className="bi bi-trash"></i>
+                              </button>
+                            ) : (
+                              <span className="text-muted small">—</span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -548,13 +578,15 @@ export const BeneficiaryDetailPage = () => {
             <div className="tab-pane fade" id="tabDisasters">
               <div className="d-flex justify-content-between align-items-center mb-3">
                 <h6 className="fw-bold mb-0">{t('সংযুক্ত দুর্যোগ ঘোষণা ও ত্রাণ গ্রহণ রেকর্ড', 'Linked Disasters & Relief Disbursement')}</h6>
-                <button
-                  type="button"
-                  className="btn btn-outline-primary btn-sm"
-                  onClick={() => setLinkDisasterModal(true)}
-                >
-                  <i className="bi bi-plus-circle me-1"></i> {t('দুর্যোগে অন্তর্ভুক্ত করুন', 'Enroll in Disaster')}
-                </button>
+                {canUpdate && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm"
+                    onClick={() => setLinkDisasterModal(true)}
+                  >
+                    <i className="bi bi-plus-circle me-1"></i> {t('দুর্যোগে অন্তর্ভুক্ত করুন', 'Enroll in Disaster')}
+                  </button>
+                )}
               </div>
 
               {h.disaster_eligibilities && h.disaster_eligibilities.length > 0 ? (
@@ -589,14 +621,18 @@ export const BeneficiaryDetailPage = () => {
                           </td>
                           <td>{e.last_assistance_at ? new Date(e.last_assistance_at).toLocaleDateString() : '—'}</td>
                           <td className="text-end">
-                            <button
-                              type="button"
-                              className="btn btn-outline-success btn-sm"
-                              onClick={() => disburseMutation.mutate(e.id)}
-                              title={t('ত্রাণ বিতরণ রেকর্ড করুন', 'Record Assistance Disbursement')}
-                            >
-                              <i className="bi bi-box-seam me-1"></i> {t('ত্রাণ বিতরণ রেকর্ড', 'Record Disbursement')}
-                            </button>
+                            {canUpdate ? (
+                              <button
+                                type="button"
+                                className="btn btn-outline-success btn-sm"
+                                onClick={() => disburseMutation.mutate(e.id)}
+                                title={t('ত্রাণ বিতরণ রেকর্ড করুন', 'Record Assistance Disbursement')}
+                              >
+                                <i className="bi bi-box-seam me-1"></i> {t('ত্রাণ বিতরণ রেকর্ড', 'Record Disbursement')}
+                              </button>
+                            ) : (
+                              <span className="text-muted small">—</span>
+                            )}
                           </td>
                         </tr>
                       ))}

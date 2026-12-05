@@ -528,4 +528,26 @@ class NidVerificationModuleTest extends TestCase
             ->assertJsonPath('verification.verification_status', 'VERIFIED')
             ->assertJsonPath('verification.manual_override', true);
     }
+
+    /**
+     * CRIT-04: ROLE_SUPER_ADMIN is prohibited from initiating NID verifications.
+     */
+    public function test_crit04_super_admin_cannot_initiate_nid_verification(): void
+    {
+        $superAdminToken = $this->createToken([
+            'sub' => 'super-admin-nid-001',
+            'preferred_username' => 'super_admin',
+            'email' => 'super.admin@modmr.gov.bd',
+            'roles' => ['ROLE_SUPER_ADMIN'],
+            'tier_level' => 'NATIONAL',
+            'ancestry_path' => '/',
+        ]);
+
+        $this->withHeader('Authorization', "Bearer {$superAdminToken}")
+            ->postJson('/api/v1/nid/verifications', [
+                'nid_number' => '8888888888',
+                'administrative_unit_id' => $this->chalnaUnion->id,
+            ])
+            ->assertStatus(403);
+    }
 }

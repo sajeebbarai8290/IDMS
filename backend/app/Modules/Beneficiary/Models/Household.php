@@ -199,10 +199,13 @@ class Household extends Model
         }
 
         $scope = $user->getAdministrativeScope();
-        $officerPath = $scope['ancestry_path'] ?? '/';
+        $officerPath = $scope['ancestry_path'] ?? '';
 
-        if ($officerPath === '/' || $officerPath === '') {
+        if ($officerPath === '/') {
             return $query;
+        }
+        if ($officerPath === '') {
+            return $query->whereRaw('1 = 0');
         }
 
         $normPath = rtrim($officerPath, '/') . '/';

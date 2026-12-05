@@ -693,4 +693,26 @@ class ReliefModuleTest extends TestCase
             $this->withToken($token)->postJson('/api/v1/relief/requisitions', [])->assertStatus(403);
         }
     }
+
+    /**
+     * HIGH-06: Canonical Relief roles (ROLE_WAREHOUSE_OFFICER, ROLE_CPP_LEADER, ROLE_VOLUNTEER_RESPONDER) are recognized.
+     */
+    public function test_high06_canonical_relief_roles_authorized(): void
+    {
+        foreach (['ROLE_WAREHOUSE_OFFICER', 'ROLE_CPP_LEADER', 'ROLE_VOLUNTEER_RESPONDER'] as $idx => $role) {
+            $token = $this->createToken([
+                'sub' => "dddddddd-000{$idx}-4ddd-8ddd-dddddddddddd",
+                'preferred_username' => strtolower($role),
+                'email' => strtolower($role) . '@modmr.gov.bd',
+                'roles' => [$role],
+                'tier_level' => 'UPAZILA',
+                'ancestry_path' => '/40/47/12/',
+                'scope_id' => $this->dacopeUpazila->id,
+            ]);
+
+            $this->withToken($token)->getJson('/api/v1/relief/lookups')->assertStatus(200);
+            $this->withToken($token)->getJson('/api/v1/relief/allocations?per_page=50')->assertStatus(200);
+            $this->withToken($token)->getJson('/api/v1/relief/distributions?per_page=25')->assertStatus(200);
+        }
+    }
 }

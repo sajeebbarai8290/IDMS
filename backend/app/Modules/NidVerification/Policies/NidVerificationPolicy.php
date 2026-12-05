@@ -35,11 +35,11 @@ class NidVerificationPolicy
     ];
 
     protected const INITIATE_ROLES = [
-        'ROLE_SUPER_ADMIN',
         'ROLE_DRRO',
         'ROLE_PIO',
         'ROLE_UP_SECRETARY',
         'ROLE_FIELD_ENUMERATOR',
+        'ROLE_DATA_ENTRY_OPERATOR',
     ];
 
     protected const MANUAL_REVIEW_ROLES = [
@@ -103,6 +103,10 @@ class NidVerificationPolicy
      */
     public function initiate(User $user): bool
     {
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            return false;
+        }
+
         return $this->hasAnyRole($user, self::INITIATE_ROLES)
             || $user->hasPermission('nid.verification.initiate');
     }

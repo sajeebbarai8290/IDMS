@@ -686,11 +686,14 @@ class ControlledQueryEngine
     protected function detectMentionedAdministrativeUnit(string $question): ?AdministrativeUnit
     {
         $qLower = mb_strtolower($question);
-        $units = AdministrativeUnit::query()
-            ->whereIn('tier_level', ['DIVISION', 'DISTRICT', 'UPAZILA'])
-            ->where('is_active', true)
-            ->orderByRaw("CASE tier_level WHEN 'UPAZILA' THEN 1 WHEN 'DISTRICT' THEN 2 ELSE 3 END")
-            ->get(['id', 'name_en', 'name_bn', 'tier_level', 'ancestry_path']);
+        $cacheKey = 'ai:admin_units_lookup:' . \Illuminate\Support\Facades\DB::getDriverName() . ':' . AdministrativeUnit::count();
+        $units = \Illuminate\Support\Facades\Cache::remember($cacheKey, 300, function () {
+            return AdministrativeUnit::query()
+                ->whereIn('tier_level', ['DIVISION', 'DISTRICT', 'UPAZILA'])
+                ->where('is_active', true)
+                ->orderByRaw("CASE tier_level WHEN 'UPAZILA' THEN 1 WHEN 'DISTRICT' THEN 2 ELSE 3 END")
+                ->get(['id', 'name_en', 'name_bn', 'tier_level', 'ancestry_path']);
+        });
 
         foreach ($units as $unit) {
             $nameEn = mb_strtolower(trim((string) $unit->name_en));

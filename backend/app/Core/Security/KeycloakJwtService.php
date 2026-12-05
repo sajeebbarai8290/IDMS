@@ -78,23 +78,31 @@ class KeycloakJwtService
             throw new AuthenticationException('JWT token is not yet active.');
         }
 
-        // 3. Strict Issuer Validation
-        if (!isset($payload['iss']) || !str_contains($payload['iss'], $this->realm)) {
+        // 3. Strict Exact Issuer Validation
+        $expectedIssuer = rtrim((string) config('services.keycloak.issuer', ''), '/');
+        if ($expectedIssuer === '') {
+            $baseUrl = rtrim((string) config('services.keycloak.base_url', ''), '/');
+            $expectedIssuer = $baseUrl !== '' ? "{$baseUrl}/realms/{$this->realm}" : '';
+        }
+        $actualIssuer = isset($payload['iss']) ? rtrim((string) $payload['iss'], '/') : '';
+        if ($actualIssuer === '' || $expectedIssuer === '' || !hash_equals($expectedIssuer, $actualIssuer)) {
             throw new AuthenticationException('Invalid token issuer: ' . ($payload['iss'] ?? 'missing'));
         }
 
-        // 4. Strict Audience Validation
-        if (isset($payload['aud'])) {
-            $audiences = is_array($payload['aud']) ? $payload['aud'] : [$payload['aud']];
-            $allowedAudiences = array_filter([
-                $this->audience,
-                'idms-spa-frontend',
-                'idms-backend-api',
-            ]);
+        // 4. Mandatory Strict Audience Validation
+        if (!isset($payload['aud']) || $payload['aud'] === '' || $payload['aud'] === []) {
+            throw new AuthenticationException('Missing required token audience claim.');
+        }
 
-            if (empty(array_intersect($allowedAudiences, $audiences))) {
-                throw new AuthenticationException('Invalid token audience. Expected audience not found.');
-            }
+        $audiences = is_array($payload['aud']) ? $payload['aud'] : [$payload['aud']];
+        $allowedAudiences = array_filter([
+            $this->audience,
+            'idms-spa-frontend',
+            'idms-backend-api',
+        ]);
+
+        if (empty(array_intersect($allowedAudiences, $audiences))) {
+            throw new AuthenticationException('Invalid token audience. Expected audience not found.');
         }
 
         // 5. Cryptographic Signature Verification (Local Dev Simulator or Keycloak JWKS RS256)

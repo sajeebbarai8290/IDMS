@@ -39,9 +39,12 @@ class ReliefPolicy
         'ROLE_UP_SECRETARY',
         'ROLE_FIELD_ENUMERATOR',
         'ROLE_TAG_OFFICER',
+        'ROLE_WAREHOUSE_OFFICER',
         'ROLE_WAREHOUSE_MANAGER',
         'ROLE_SHELTER_MANAGER',
+        'ROLE_CPP_LEADER',
         'ROLE_CPP_TEAM_LEADER',
+        'ROLE_VOLUNTEER_RESPONDER',
         'ROLE_VOLUNTEER',
         'ROLE_EXTERNAL_PARTNER',
     ];
@@ -88,9 +91,12 @@ class ReliefPolicy
         'ROLE_UP_SECRETARY',
         'ROLE_FIELD_ENUMERATOR',
         'ROLE_TAG_OFFICER',
+        'ROLE_WAREHOUSE_OFFICER',
         'ROLE_WAREHOUSE_MANAGER',
         'ROLE_SHELTER_MANAGER',
+        'ROLE_CPP_LEADER',
         'ROLE_CPP_TEAM_LEADER',
+        'ROLE_VOLUNTEER_RESPONDER',
         'ROLE_VOLUNTEER',
         'ROLE_EXTERNAL_PARTNER',
     ];
@@ -121,6 +127,7 @@ class ReliefPolicy
         'ROLE_UP_SECRETARY',
         'ROLE_FIELD_ENUMERATOR',
         'ROLE_SHELTER_MANAGER',
+        'ROLE_VOLUNTEER_RESPONDER',
         'ROLE_VOLUNTEER',
     ];
 
@@ -345,7 +352,7 @@ class ReliefPolicy
         $permCheck = $this->allowIfHasPermissionOrRoles(
             $user,
             'relief.allocation.create',
-            array_merge(self::ALLOCATION_CREATE_ROLES, ['ROLE_WAREHOUSE_MANAGER']),
+            array_merge(self::ALLOCATION_CREATE_ROLES, ['ROLE_WAREHOUSE_OFFICER', 'ROLE_WAREHOUSE_MANAGER']),
             'Your role is not authorized to dispatch relief allocations.'
         );
         if (!$permCheck->allowed()) {

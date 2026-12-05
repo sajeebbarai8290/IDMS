@@ -3,6 +3,12 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { canInitiateNid, canViewNid } from '../../modules/nid/utils/nidPermissions';
+import {
+  canCreateBeneficiaries,
+  canExportBeneficiaries,
+  canReviewDuplicates,
+  canViewBeneficiaries,
+} from '../../modules/beneficiary/utils/beneficiaryPermissions';
 import { canCreateDisaster } from '../../modules/disaster/utils/disasterPermissions';
 import {
   canCreateAllocation,
@@ -61,6 +67,10 @@ export const Sidebar = ({ isOpen, isCollapsed, onNavigate }) => {
   const location = useLocation();
   const role = user?.roles?.[0] || 'GUEST';
 
+  const showBeneficiaryView = canViewBeneficiaries(user);
+  const showBeneficiaryCreate = canCreateBeneficiaries(user);
+  const showBeneficiaryDedup = canReviewDuplicates(user);
+  const showBeneficiaryExport = canExportBeneficiaries(user);
   const showNidView = canViewNid(user);
   const showNidInitiate = canInitiateNid(user);
   const showDisasterCreate = canCreateDisaster(user);
@@ -110,14 +120,21 @@ export const Sidebar = ({ isOpen, isCollapsed, onNavigate }) => {
       },
       {
         id: 'm01',
+        visible: showBeneficiaryView,
         title: t('উপকারভোগী ব্যবস্থাপনা (M01)', 'Beneficiary Management (M01)'),
         prefixes: ['/beneficiary'],
         items: [
           { to: '/beneficiary/dashboard', icon: 'bi-pie-chart-fill text-primary', label: t('উপকারভোগী ড্যাশবোর্ড', 'Beneficiary Dashboard') },
           { to: '/beneficiary/households', icon: 'bi-people-fill text-info', label: t('মাস্টার রেজিস্ট্রি', 'Master Registry') },
-          { to: '/beneficiary/register', icon: 'bi-person-plus-fill text-success', label: t('নতুন পরিবার নিবন্ধন', 'Register Household') },
-          { to: '/beneficiary/duplicates', icon: 'bi-person-exclamation text-danger', label: t('ডুপ্লিকেট পর্যালোচনা', 'Duplicate Review') },
-          { to: '/beneficiary/import-export', icon: 'bi-file-earmark-excel-fill text-success', label: t('ইমপোর্ট ও এক্সপোর্ট', 'Import & Export') },
+          ...(showBeneficiaryCreate
+            ? [{ to: '/beneficiary/register', icon: 'bi-person-plus-fill text-success', label: t('নতুন পরিবার নিবন্ধন', 'Register Household') }]
+            : []),
+          ...(showBeneficiaryDedup
+            ? [{ to: '/beneficiary/duplicates', icon: 'bi-person-exclamation text-danger', label: t('ডুপ্লিকেট পর্যালোচনা', 'Duplicate Review') }]
+            : []),
+          ...(showBeneficiaryExport
+            ? [{ to: '/beneficiary/import-export', icon: 'bi-file-earmark-excel-fill text-success', label: t('ইমপোর্ট ও এক্সপোর্ট', 'Import & Export') }]
+            : []),
         ],
       },
       {

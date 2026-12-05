@@ -37,8 +37,11 @@ class AdministrativeScopeService
 
         // Invariant 2: Subtree inclusion across primary and active temporary scopes
         foreach ($user->getAccessibleAncestryPaths() as $officerPath) {
-            if ($officerPath === '/' || $officerPath === '') {
+            if ($officerPath === '/') {
                 return true;
+            }
+            if ($officerPath === '') {
+                continue;
             }
             $officerPathNormalized = rtrim($officerPath, '/') . '/';
             if (str_starts_with($targetPathNormalized, $officerPathNormalized)) {

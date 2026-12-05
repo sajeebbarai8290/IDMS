@@ -95,44 +95,64 @@ class BeneficiaryVerificationService
      */
     public function finalApproval(Household $household, string $action, ?string $remarks, User $user): Household
     {
-        // Invariant: Field Enumerator cannot give final approval
+        // Defense-in-depth: enforce policy, jurisdiction, Super Admin blackout, and 4-eye SoD
+        if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+            throw new \Illuminate\Auth\Access\AuthorizationException(
+                'Super Admins are prohibited from performing beneficiary operational approvals.'
+            );
+        }
+
         if ($user->hasRole('ROLE_FIELD_ENUMERATOR') && !$user->isNationalScope()) {
-            throw ValidationException::withMessages([
-                'authorization' => 'Field Enumerators are prohibited from granting final relief entitlement approvals.',
+            throw new \Illuminate\Auth\Access\AuthorizationException(
+                'Field Enumerators are prohibited from granting final relief entitlement approvals.'
+            );
+        }
+
+        if ($household->created_by !== null && $household->created_by === $user->id) {
+            throw new \Illuminate\Auth\Access\AuthorizationException(
+                'Self-approval prohibited: creator cannot grant final approval to their own record.'
+            );
+        }
+
+        if (!$user->can('finalApprove', $household)) {
+            throw new \Illuminate\Auth\Access\AuthorizationException(
+                'Unauthorized: You lack statutory approval authority or jurisdiction scope for this household.'
+            );
+        }
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($household, $action, $remarks, $user) {
+            $oldState = $household->toArray();
+
+            if ($action === 'APPROVE') {
+                $household->verification_status = 'APPROVED';
+            } else {
+                $household->verification_status = 'REJECTED';
+            }
+
+            $household->updated_by = $user->id;
+            $household->save();
+
+            // Record verification history
+            HouseholdVerification::create([
+                'household_id' => $household->id,
+                'stage' => 'COMMITTEE_APPROVAL',
+                'status' => $action === 'APPROVE' ? 'VERIFIED' : 'REJECTED',
+                'remarks' => $remarks,
+                'verified_by' => $user->id,
+                'verified_at' => now(),
             ]);
-        }
 
-        $oldState = $household->toArray();
+            AuditLog::log(
+                $action === 'APPROVE' ? 'BENEFICIARY_FINAL_APPROVED' : 'BENEFICIARY_FINAL_REJECTED',
+                Household::class,
+                $household->id,
+                $oldState,
+                $household->toArray(),
+                $user,
+                $household->administrative_unit_id
+            );
 
-        if ($action === 'APPROVE') {
-            $household->verification_status = 'APPROVED';
-        } else {
-            $household->verification_status = 'REJECTED';
-        }
-
-        $household->updated_by = $user->id;
-        $household->save();
-
-        // Record verification history
-        HouseholdVerification::create([
-            'household_id' => $household->id,
-            'stage' => 'COMMITTEE_APPROVAL',
-            'status' => $action === 'APPROVE' ? 'VERIFIED' : 'REJECTED',
-            'remarks' => $remarks,
-            'verified_by' => $user->id,
-            'verified_at' => now(),
-        ]);
-
-        AuditLog::log(
-            $action === 'APPROVE' ? 'BENEFICIARY_FINAL_APPROVED' : 'BENEFICIARY_FINAL_REJECTED',
-            Household::class,
-            $household->id,
-            $oldState,
-            $household->toArray(),
-            $user,
-            $household->administrative_unit_id
-        );
-
-        return $household;
+            return $household;
+        });
     }
 }

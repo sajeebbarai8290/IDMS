@@ -48,6 +48,33 @@ export const beneficiaryApi = {
     return `${axiosClient.defaults.baseURL}${ENDPOINTS.BENEFICIARY.EXPORT}${query ? `?${query}` : ''}`;
   },
   downloadTemplateUrl: () => `${axiosClient.defaults.baseURL}${ENDPOINTS.BENEFICIARY.TEMPLATE}`,
+  downloadExport: async (params = {}) => {
+    const blob = await axiosClient.get(ENDPOINTS.BENEFICIARY.EXPORT, {
+      params,
+      responseType: 'blob',
+    });
+    const url = window.URL.createObjectURL(blob instanceof Blob ? blob : new Blob([blob], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `idms_beneficiaries_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+  downloadTemplate: async () => {
+    const blob = await axiosClient.get(ENDPOINTS.BENEFICIARY.TEMPLATE, {
+      responseType: 'blob',
+    });
+    const url = window.URL.createObjectURL(blob instanceof Blob ? blob : new Blob([blob], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'idms_beneficiary_import_template.csv');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };
 
 export default beneficiaryApi;

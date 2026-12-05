@@ -79,21 +79,30 @@ class EligibilityController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
         }
 
-        $eligibility->increment('assistance_count');
-        $eligibility->update([
-            'last_assistance_at' => now(),
-            'eligibility_status' => 'ASSISTANCE_DISBURSED',
-        ]);
+        if ($eligibility->household_id !== $household->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Disaster eligibility record does not belong to this household.',
+            ], 422);
+        }
 
-        AuditLog::log(
-            'ASSISTANCE_DISBURSED_LOGGED',
-            DisasterEligibility::class,
-            $eligibility->id,
-            null,
-            ['count' => $eligibility->assistance_count, 'household_code' => $household->household_code],
-            $user,
-            $household->administrative_unit_id
-        );
+        \Illuminate\Support\Facades\DB::transaction(function () use ($eligibility, $household, $user) {
+            $eligibility->increment('assistance_count');
+            $eligibility->update([
+                'last_assistance_at' => now(),
+                'eligibility_status' => 'ASSISTANCE_DISBURSED',
+            ]);
+
+            AuditLog::log(
+                'ASSISTANCE_DISBURSED_LOGGED',
+                DisasterEligibility::class,
+                $eligibility->id,
+                null,
+                ['count' => $eligibility->assistance_count, 'household_code' => $household->household_code],
+                $user,
+                $household->administrative_unit_id
+            );
+        });
 
         return response()->json([
             'success' => true,

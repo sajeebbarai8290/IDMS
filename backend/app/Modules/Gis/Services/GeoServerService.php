@@ -83,26 +83,47 @@ class GeoServerService
 
         $scope = $user->getAdministrativeScope();
         $path = $scope['ancestry_path'] ?? '';
-        if ($path === '' || $path === '/') {
+        if ($path === '') {
+            return implode(';', array_fill(0, max(1, count($requestedLayers)), 'EXCLUDE'));
+        }
+
+        if ($path === '/') {
             return 'INCLUDE';
         }
 
         $normPath = rtrim($path, '/') . '/';
         $safePath = str_replace("'", "''", $normPath);
-        $unitIds = \App\Core\Models\AdministrativeUnit::where('ancestry_path', 'like', $normPath . '%')
+        $rawUnitIds = \App\Core\Models\AdministrativeUnit::where('ancestry_path', 'like', $normPath . '%')
             ->orWhere('ancestry_path', rtrim($normPath, '/'))
             ->pluck('id')
-            ->map(fn ($id) => "'" . str_replace("'", "''", (string) $id) . "'")
             ->all();
+
+        $unitIds = array_map(
+            fn ($id) => "'" . str_replace("'", "''", (string) $id) . "'",
+            $rawUnitIds
+        );
         $unitInClause = !empty($unitIds) ? ('administrative_unit_id IN (' . implode(',', $unitIds) . ')') : 'EXCLUDE';
 
+        $disasterIdsClause = null;
         $filters = [];
         foreach ($requestedLayers as $layerName) {
             $short = strtolower(str_replace('idms:', '', trim($layerName)));
             if ($short === 'administrative_units' || $short === 'admin_boundaries') {
                 $filters[] = "ancestry_path LIKE '{$safePath}%'";
             } elseif ($short === 'disaster_events' || $short === 'disasters') {
-                $filters[] = 'INCLUDE';
+                if ($disasterIdsClause === null) {
+                    if (empty($rawUnitIds)) {
+                        $disasterIdsClause = 'EXCLUDE';
+                    } else {
+                        $eventIds = \App\Modules\Disaster\Models\DisasterLocation::whereIn('administrative_unit_id', $rawUnitIds)
+                            ->pluck('disaster_event_id')
+                            ->unique()
+                            ->map(fn ($id) => "'" . str_replace("'", "''", (string) $id) . "'")
+                            ->all();
+                        $disasterIdsClause = !empty($eventIds) ? ('id IN (' . implode(',', $eventIds) . ')') : 'EXCLUDE';
+                    }
+                }
+                $filters[] = $disasterIdsClause;
             } else {
                 $filters[] = $unitInClause;
             }
@@ -154,11 +175,30 @@ class GeoServerService
             : "{$baseUrl}/{$workspace}/wms";
 
         $cql = $this->buildLayerAwareCqlFilter($user, $requestedLayers);
+        $existingCql = trim((string) ($params['CQL_FILTER'] ?? ''));
+
+        if ($existingCql !== '') {
+            $this->assertSafeClientCqlFilter($existingCql);
+        }
+
         if ($cql !== 'INCLUDE') {
-            $existingCql = trim((string) ($params['CQL_FILTER'] ?? ''));
-            $params['CQL_FILTER'] = $existingCql !== '' && strtoupper($existingCql) !== 'INCLUDE'
-                ? "({$existingCql}) AND ({$cql})"
-                : $cql;
+            if ($existingCql !== '' && strtoupper($existingCql) !== 'INCLUDE') {
+                $scopePerLayer = explode(';', $cql);
+                $combined = array_map(function (string $scopeFilter) use ($existingCql) {
+                    if ($scopeFilter === 'EXCLUDE') {
+                        return 'EXCLUDE';
+                    }
+                    if ($scopeFilter === 'INCLUDE') {
+                        return "({$existingCql})";
+                    }
+                    return "({$existingCql}) AND ({$scopeFilter})";
+                }, $scopePerLayer);
+                $params['CQL_FILTER'] = implode(';', $combined);
+            } else {
+                $params['CQL_FILTER'] = $cql;
+            }
+        } elseif ($existingCql === '') {
+            unset($params['CQL_FILTER']);
         }
 
         $username = config('services.geoserver.username', env('GEOSERVER_ADMIN_USER'));
@@ -202,13 +242,17 @@ class GeoServerService
 
     public function userCanAccessLayer(User $user, SpatialLayer $layer): bool
     {
-        if ($user->hasRole('ROLE_SUPER_ADMIN') || $user->hasRole('ROLE_MINISTRY_EXECUTIVE')) {
-            return true;
-        }
-
         if ($layer->layer_code === 'beneficiaries') {
+            if ($user->hasRole('ROLE_SUPER_ADMIN')) {
+                return false;
+            }
+
             return $user->hasPermission('gis.beneficiary_layer.view')
                 || $user->hasPermission('beneficiary.household.view');
+        }
+
+        if ($user->hasRole('ROLE_SUPER_ADMIN') || $user->hasRole('ROLE_MINISTRY_EXECUTIVE')) {
+            return true;
         }
 
         if (!$layer->required_permission) {
@@ -217,5 +261,28 @@ class GeoServerService
 
         return $user->hasPermission($layer->required_permission)
             || $user->hasPermission('gis.map.view');
+    }
+
+    /**
+     * Reject unsafe client-supplied CQL expressions that attempt multi-filter injection,
+     * SQL comment termination, or filter bypasses.
+     */
+    protected function assertSafeClientCqlFilter(string $filter): void
+    {
+        if (strlen($filter) > 512) {
+            throw new RuntimeException('CQL_FILTER exceeds maximum permitted length.');
+        }
+
+        if (str_contains($filter, ';') || str_contains($filter, '--') || str_contains($filter, '/*')) {
+            throw new RuntimeException('Unsafe CQL_FILTER syntax rejected.');
+        }
+
+        if (preg_match('/\b(INCLUDE|UNION|SELECT|INSERT|UPDATE|DELETE|DROP|ALTER)\b/i', $filter)) {
+            throw new RuntimeException('Forbidden CQL_FILTER keyword rejected.');
+        }
+
+        if (!preg_match('/^[A-Za-z0-9_\s=<>!(),.\'\"%-]+$/', $filter)) {
+            throw new RuntimeException('CQL_FILTER contains disallowed characters.');
+        }
     }
 }

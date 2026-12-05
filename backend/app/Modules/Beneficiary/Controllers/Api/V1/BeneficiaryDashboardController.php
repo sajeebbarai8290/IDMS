@@ -21,7 +21,16 @@ class BeneficiaryDashboardController extends Controller
     {
         $user = $request->user();
 
+        if (!$user || !$user->can('viewAny', Household::class)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
+
+        $isExternalPartner = $user->hasRole('ROLE_EXTERNAL_PARTNER');
+
         $baseQuery = Household::inJurisdiction($user);
+        if ($isExternalPartner) {
+            $baseQuery->where('verification_status', 'APPROVED');
+        }
 
         $totalHouseholds = (clone $baseQuery)->count();
         $totalIndividuals = (clone $baseQuery)->sum('family_member_count');
@@ -43,11 +52,13 @@ class BeneficiaryDashboardController extends Controller
         $poorCount = (clone $baseQuery)->where('income_category', 'POOR')->count();
         $lowerMiddleCount = (clone $baseQuery)->where('income_category', 'LOWER_MIDDLE')->count();
 
-        // Duplicate suspect review count
-        $pendingDuplicatesCount = DuplicateSuspect::where('status', 'PENDING_REVIEW')
-            ->whereHas('household', function ($q) use ($user) {
-                $q->inJurisdiction($user);
-            })->count();
+        // Duplicate suspect review count (hidden from external partners)
+        $pendingDuplicatesCount = $isExternalPartner
+            ? 0
+            : DuplicateSuspect::where('status', 'PENDING_REVIEW')
+                ->whereHas('household', function ($q) use ($user) {
+                    $q->inJurisdiction($user);
+                })->count();
 
         $metricsPayload = [
             'total_households' => $totalHouseholds,
@@ -88,19 +99,34 @@ class BeneficiaryDashboardController extends Controller
     {
         $user = $request->user();
 
-        $households = Household::with('administrativeUnit')
-            ->inJurisdiction($user)
+        if (!$user || !$user->can('viewAny', Household::class)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
+
+        $query = Household::inJurisdiction($user);
+        if ($user->hasRole('ROLE_EXTERNAL_PARTNER')) {
+            $query->where('verification_status', 'APPROVED');
+        }
+
+        $aggregates = $query
+            ->selectRaw(
+                "administrative_unit_id, COUNT(*) as households_count, COALESCE(SUM(family_member_count), 0) as individuals_count, " .
+                "SUM(CASE WHEN verification_status = 'APPROVED' THEN 1 ELSE 0 END) as approved_count, " .
+                "COALESCE(AVG(vulnerability_score), 0) as avg_vulnerability_score"
+            )
+            ->groupBy('administrative_unit_id')
             ->get();
 
-        $byJurisdiction = $households->groupBy(function ($hh) {
-            return $hh->administrativeUnit?->name_en ?? 'Unknown';
-        })->map(function ($group, $name) {
+        $unitNames = AdministrativeUnit::whereIn('id', $aggregates->pluck('administrative_unit_id')->filter())
+            ->pluck('name_en', 'id');
+
+        $byJurisdiction = $aggregates->map(function ($row) use ($unitNames) {
             return [
-                'jurisdiction_name' => $name,
-                'households_count' => $group->count(),
-                'individuals_count' => $group->sum('family_member_count'),
-                'approved_count' => $group->where('verification_status', 'APPROVED')->count(),
-                'avg_vulnerability_score' => round($group->avg('vulnerability_score') ?? 0, 2),
+                'jurisdiction_name' => $unitNames[$row->administrative_unit_id] ?? 'Unknown',
+                'households_count' => (int) $row->households_count,
+                'individuals_count' => (int) $row->individuals_count,
+                'approved_count' => (int) $row->approved_count,
+                'avg_vulnerability_score' => round((float) $row->avg_vulnerability_score, 2),
             ];
         })->values();
 
@@ -117,6 +143,10 @@ class BeneficiaryDashboardController extends Controller
     public function disasterBreakdown(Request $request): JsonResponse
     {
         $user = $request->user();
+
+        if (!$user || !$user->can('viewAny', Household::class)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
 
         $disasters = DisasterEvent::all();
 

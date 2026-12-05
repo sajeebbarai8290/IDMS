@@ -546,4 +546,69 @@ class KeycloakAuthenticationTest extends TestCase
             ->getJson('/api/v1/auth/user')
             ->assertStatus(401);
     }
+
+    /**
+     * 16. CRIT-03: Authentication fails closed (401) when user synchronization throws instead of using transient active fallback.
+     */
+    public function test_crit03_sync_failure_fails_closed_with_401(): void
+    {
+        $mockSync = \Mockery::mock(\App\Core\Services\UserSynchronizationService::class);
+        $mockSync->shouldReceive('syncFromClaims')
+            ->once()
+            ->andThrow(new \RuntimeException('Simulated identity persistence failure'));
+        $this->app->instance(\App\Core\Services\UserSynchronizationService::class, $mockSync);
+
+        $token = $this->createToken();
+
+        $this->withToken($token)
+            ->getJson('/api/v1/auth/user')
+            ->assertStatus(401);
+    }
+
+    /**
+     * 17. HIGH-02: Forged issuer containing realm substring and tokens missing aud claim are rejected.
+     */
+    public function test_high02_strict_exact_issuer_and_mandatory_audience_enforced(): void
+    {
+        $spoofedIssuerToken = $this->createToken([
+            'iss' => 'https://evil-attacker.example.com/realms/idms-gov-realm',
+        ]);
+
+        $this->withToken($spoofedIssuerToken)
+            ->getJson('/api/v1/auth/user')
+            ->assertStatus(401);
+
+        $missingAudToken = $this->createToken([
+            'aud' => null,
+        ]);
+
+        $this->withToken($missingAudToken)
+            ->getJson('/api/v1/auth/user')
+            ->assertStatus(401);
+    }
+
+    /**
+     * 18. HIGH-01: API auth rate limiter enforces 429 after burst threshold.
+     */
+    public function test_high01_auth_rate_limiter_enforced(): void
+    {
+        $originalEnv = app()->environment();
+        app()->detectEnvironment(fn () => 'local');
+        config(['services.keycloak.dev_auth_enabled' => true]);
+
+        try {
+            for ($i = 0; $i < 10; $i++) {
+                $this->postJson('/api/v1/auth/dev-login', [
+                    'role' => 'ROLE_PIO',
+                ])->assertStatus(200);
+            }
+
+            $this->postJson('/api/v1/auth/dev-login', [
+                'role' => 'ROLE_PIO',
+            ])->assertStatus(429);
+        } finally {
+            app()->detectEnvironment(fn () => $originalEnv);
+            config(['services.keycloak.dev_auth_enabled' => false]);
+        }
+    }
 }

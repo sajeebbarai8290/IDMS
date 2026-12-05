@@ -108,7 +108,10 @@ use App\Modules\Workflow\Models\WorkflowDelegation;
 use App\Modules\Workflow\Models\WorkflowInstance;
 use App\Modules\Workflow\Models\WorkflowNotification;
 use App\Modules\Workflow\Policies\WorkflowPolicy;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -204,6 +207,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('api', function (Request $request) {
+            return $request->user()
+                ? Limit::perMinute(300)->by((string) $request->user()->id)
+                : Limit::perMinute(60)->by((string) $request->ip());
+        });
+
+        RateLimiter::for('auth', function (Request $request) {
+            return Limit::perMinute(10)->by((string) $request->ip());
+        });
+
         Gate::policy(Household::class, HouseholdPolicy::class);
         Gate::policy(NidVerification::class, NidVerificationPolicy::class);
         Gate::policy(DisasterEvent::class, DisasterPolicy::class);

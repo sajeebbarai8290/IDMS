@@ -2,15 +2,22 @@ import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import beneficiaryApi from '../../../api/beneficiaryApi';
+import { useAuth } from '../../../hooks/useAuth';
 import { useLanguage } from '../../../contexts/LanguageContext';
+import { canCreateBeneficiaries, canExportBeneficiaries } from '../utils/beneficiaryPermissions';
 
 export const ImportExportPage = () => {
+  const { user } = useAuth();
   const { t } = useLanguage();
   const queryClient = useQueryClient();
+  const canImport = canCreateBeneficiaries(user);
+  const canExport = canExportBeneficiaries(user);
   const [file, setFile] = useState(null);
   const [csvText, setCsvText] = useState('');
   const [importResult, setImportResult] = useState(null);
   const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'paste'
+  const [downloading, setDownloading] = useState({ template: false, export: false });
+  const [downloadError, setDownloadError] = useState('');
 
   const importFileMutation = useMutation({
     mutationFn: (formData) => beneficiaryApi.importBeneficiaries(formData),
@@ -92,6 +99,16 @@ export const ImportExportPage = () => {
               </h5>
             </div>
             <div className="card-body pt-0">
+              {!canImport ? (
+                <div className="alert alert-info mb-0 small">
+                  <i className="bi bi-shield-lock me-2"></i>
+                  {t(
+                    'আপনার বর্তমান ভূমিকা শুধুমাত্র মাস্টার রোল এক্সপোর্ট করার অনুমতিপ্রাপ্ত; ব্যাচ সিএসভি ইমপোর্ট শুধুমাত্র অনুমোদিত নিবন্ধন কর্মকর্তাদের জন্য সীমাবদ্ধ।',
+                    'Your current role is permitted for Master Roll export only; batch CSV import is restricted to authorized enrollment officers.'
+                  )}
+                </div>
+              ) : (
+                <>
               {/* Tab Selector */}
               <div className="btn-group btn-group-sm w-100 mb-3">
                 <button
@@ -200,12 +217,17 @@ export const ImportExportPage = () => {
                   )}
                 </div>
               )}
+                </>
+              )}
             </div>
           </div>
         </div>
 
         {/* Template & Export Section */}
         <div className="col-lg-5">
+          {downloadError && (
+            <div className="alert alert-danger py-2 small mb-3">{downloadError}</div>
+          )}
           {/* Download Sample Template */}
           <div className="card shadow-sm border-0 mb-4">
             <div className="card-header bg-white py-3 border-0">
@@ -221,15 +243,27 @@ export const ImportExportPage = () => {
                   'Download the official CSV template below to prepare records in the required format:'
                 )}
               </p>
-              <a
-                href={beneficiaryApi.downloadTemplateUrl()}
+              <button
+                type="button"
+                disabled={downloading.template}
+                onClick={async () => {
+                  setDownloadError('');
+                  setDownloading((p) => ({ ...p, template: true }));
+                  try {
+                    await beneficiaryApi.downloadTemplate();
+                  } catch (err) {
+                    setDownloadError(err?.response?.data?.message || err?.message || 'Download failed.');
+                  } finally {
+                    setDownloading((p) => ({ ...p, template: false }));
+                  }
+                }}
                 className="btn btn-outline-success w-100 mb-2"
-                target="_blank"
-                rel="noopener noreferrer"
               >
                 <i className="bi bi-download me-2"></i>
-                {t('সিএসভি টেমপ্লেট ডাউনলোড করুন (.csv)', 'Download CSV Template (.csv)')}
-              </a>
+                {downloading.template
+                  ? t('ডাউনলোড হচ্ছে...', 'Downloading...')
+                  : t('সিএসভি টেমপ্লেট ডাউনলোড করুন (.csv)', 'Download CSV Template (.csv)')}
+              </button>
               <div className="bg-light p-2 rounded small text-muted">
                 <strong>{t('কলামের ক্রম:', 'Column Order:')}</strong> hoh_name_en, hoh_name_bn, nid, mobile, gender, dob, admin_code, village,
                 present_address, income, member_count, has_elderly, has_disabled, is_displaced
@@ -238,31 +272,45 @@ export const ImportExportPage = () => {
           </div>
 
           {/* Export Muster Roll */}
-          <div className="card shadow-sm border-0">
-            <div className="card-header bg-white py-3 border-0">
-              <h5 className="fw-bold mb-0 text-dark">
-                <i className="bi bi-file-earmark-spreadsheet me-2"></i>
-                {t('অনুমোদিত মাস্টার রোল এক্সপোর্ট', 'Export Approved Master Roll')}
-              </h5>
+          {canExport && (
+            <div className="card shadow-sm border-0">
+              <div className="card-header bg-white py-3 border-0">
+                <h5 className="fw-bold mb-0 text-dark">
+                  <i className="bi bi-file-earmark-spreadsheet me-2"></i>
+                  {t('অনুমোদিত মাস্টার রোল এক্সপোর্ট', 'Export Approved Master Roll')}
+                </h5>
+              </div>
+              <div className="card-body pt-0">
+                <p className="small text-muted mb-3">
+                  {t(
+                    'ত্রাণ বিতরণের জন্য ফিল্ড অফিসারদের স্বাক্ষর গ্রহণ উপযোগী সরকারি মাস্টার রোল এক্সেল/সিএসভি ফরম্যাটে ডাউনলোড করুন:',
+                    'Download the official muster roll in CSV/Excel format ready for field officer distribution and signature collection:'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  disabled={downloading.export}
+                  onClick={async () => {
+                    setDownloadError('');
+                    setDownloading((p) => ({ ...p, export: true }));
+                    try {
+                      await beneficiaryApi.downloadExport();
+                    } catch (err) {
+                      setDownloadError(err?.response?.data?.message || err?.message || 'Export failed.');
+                    } finally {
+                      setDownloading((p) => ({ ...p, export: false }));
+                    }
+                  }}
+                  className="btn btn-primary w-100"
+                >
+                  <i className="bi bi-file-earmark-arrow-down-fill me-2"></i>
+                  {downloading.export
+                    ? t('এক্সপোর্ট হচ্ছে...', 'Exporting...')
+                    : t('সম্পূর্ণ মাস্টার রোল এক্সপোর্ট (CSV)', 'Export Full Master Roll (CSV)')}
+                </button>
+              </div>
             </div>
-            <div className="card-body pt-0">
-              <p className="small text-muted mb-3">
-                {t(
-                  'ত্রাণ বিতরণের জন্য ফিল্ড অফিসারদের স্বাক্ষর গ্রহণ উপযোগী সরকারি মাস্টার রোল এক্সেল/সিএসভি ফরম্যাটে ডাউনলোড করুন:',
-                  'Download the official muster roll in CSV/Excel format ready for field officer distribution and signature collection:'
-                )}
-              </p>
-              <a
-                href={beneficiaryApi.exportUrl()}
-                className="btn btn-primary w-100"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <i className="bi bi-file-earmark-arrow-down-fill me-2"></i>
-                {t('সম্পূর্ণ মাস্টার রোল এক্সপোর্ট (CSV)', 'Export Full Master Roll (CSV)')}
-              </a>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

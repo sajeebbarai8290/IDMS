@@ -40,9 +40,19 @@ class UserSynchronizationService
         ));
         $primaryRole = $idmsRoles[0] ?? ($roles[0] ?? 'ROLE_FIELD_ENUMERATOR');
 
-        // Extract administrative attributes
-        $tierLevel = $claims['tier_level'] ?? $claims['administrative_profile']['tier_level'] ?? 'NATIONAL';
-        $ancestryPath = $claims['ancestry_path'] ?? $claims['administrative_profile']['ancestry_path'] ?? '/';
+        $isNationalRole = in_array($primaryRole, [
+            'ROLE_SUPER_ADMIN',
+            'ROLE_MINISTRY_EXECUTIVE',
+            'ROLE_NEOC_DIRECTOR',
+            'ROLE_NATIONAL_AUDITOR',
+            'ROLE_DDM_DIRECTOR_GENERAL',
+            'ROLE_DDM_RELIEF_DIRECTOR',
+            'ROLE_DDM_PLANNING_DIRECTOR',
+        ], true);
+
+        // Extract administrative attributes (fail closed for non-national roles if omitted)
+        $tierLevel = $claims['tier_level'] ?? $claims['administrative_profile']['tier_level'] ?? ($isNationalRole ? 'NATIONAL' : 'UNASSIGNED');
+        $ancestryPath = $claims['ancestry_path'] ?? $claims['administrative_profile']['ancestry_path'] ?? ($isNationalRole ? '/' : '');
         $scopeId = $claims['scope_id'] ?? $claims['administrative_profile']['scope_id'] ?? null;
         $designation = $claims['designation'] ?? $claims['administrative_profile']['designation'] ?? null;
 

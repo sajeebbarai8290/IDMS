@@ -95,12 +95,12 @@ export const WarehouseInventoryPage = () => {
 
   const handleExport = async () => {
     try {
-      const res = await warehouseApi.exportLedgerCsv({
+      const blob = await warehouseApi.exportLedgerCsv({
         ...(warehouseFilter ? { warehouse_id: warehouseFilter } : {}),
         ...(commodityFilter ? { commodity_id: commodityFilter } : {}),
         ...(txTypeFilter ? { transaction_type: txTypeFilter } : {}),
       });
-      triggerWarehouseBlobDownload(res.data, 'idms-warehouse-ledger.csv');
+      triggerWarehouseBlobDownload(blob, 'idms-warehouse-ledger.csv');
     } catch (err) {
       setFeedback({ variant: 'danger', message: formatWarehouseApiError(err, t('CSV ডাউনলোড ব্যর্থ।', 'CSV export failed.')) });
     }

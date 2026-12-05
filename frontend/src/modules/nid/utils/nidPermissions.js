@@ -18,11 +18,11 @@ export const NID_VIEW_ROLES = [
 ];
 
 export const NID_INITIATE_ROLES = [
-  'ROLE_SUPER_ADMIN',
   'ROLE_DRRO',
   'ROLE_PIO',
   'ROLE_UP_SECRETARY',
   'ROLE_FIELD_ENUMERATOR',
+  'ROLE_DATA_ENTRY_OPERATOR',
 ];
 
 export const NID_MANUAL_REVIEW_ROLES = [

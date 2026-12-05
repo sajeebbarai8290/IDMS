@@ -147,16 +147,17 @@ export const formatBdt = (value) => {
 };
 
 export const formatWarehouseApiError = (err, fallback) => {
-  const resp = err?.response?.data;
-  if (resp?.errors && typeof resp.errors === 'object') {
-    const flat = Object.values(resp.errors).flat().join(' ');
+  const details = err?.details ?? err?.response?.data?.errors;
+  if (details && typeof details === 'object') {
+    const flat = Object.values(details).flat().filter(Boolean).join(' ');
     if (flat) return flat;
   }
-  return resp?.message || fallback;
+  return err?.message || err?.response?.data?.message || fallback;
 };
 
 export const triggerWarehouseBlobDownload = (blobData, filename) => {
-  const url = window.URL.createObjectURL(new Blob([blobData]));
+  const payload = blobData instanceof Blob ? blobData : blobData?.data ?? blobData;
+  const url = window.URL.createObjectURL(payload instanceof Blob ? payload : new Blob([payload]));
   const link = document.createElement('a');
   link.href = url;
   link.setAttribute('download', filename);

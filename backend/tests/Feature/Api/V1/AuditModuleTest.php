@@ -487,4 +487,62 @@ class AuditModuleTest extends TestCase
         $firstCreatedAt = $filteredLogs->json('data.0.created_at');
         $this->assertStringEndsWith('+06:00', (string) $firstCreatedAt);
     }
+
+    /**
+     * HIGH-05 & HIGH-07: Audit sequence numbers remain strictly monotonic without gaps/forks,
+     * and CSV/XLSX exports sanitize spreadsheet formula payloads.
+     */
+    public function test_high05_high07_audit_monotonic_chain_and_spreadsheet_formula_neutralization(): void
+    {
+        [$auditor, $auditorToken] = $this->createActorWithToken(
+            'ROLE_NATIONAL_AUDITOR',
+            $this->nationalUnit,
+            $this->modmrOrg,
+            'auditor.chain@modmr.gov.bd'
+        );
+
+        /** @var AuditService $audit */
+        $audit = app(AuditService::class);
+        for ($i = 0; $i < 5; $i++) {
+            $audit->record(
+                'FORMULA_TEST_EVENT_' . $i,
+                User::class,
+                $auditor->id,
+                null,
+                ['note' => '=CMD("calc")'],
+                $auditor,
+                $this->nationalUnit->id,
+                ['summary' => '=HYPERLINK("http://evil.example","Click")']
+            );
+        }
+
+        $verify = $audit->verifyChainIntegrity();
+        $this->assertTrue($verify['is_intact']);
+        $this->assertSame(0, count($verify['anomalies']));
+
+        $sequences = AuditLog::whereNotNull('sequence_no')->orderBy('sequence_no')->pluck('sequence_no')->all();
+        $this->assertSame(count($sequences), count(array_unique($sequences)));
+
+        // Export CSV with formula payload in summary -> apostrophe-prefixed
+        $csvRes = $this->withToken($auditorToken)->post('/api/v1/audit/export', ['format' => 'CSV']);
+        $csvRes->assertStatus(200);
+        $this->assertStringContainsString("'=HYPERLINK", (string) $csvRes->getContent());
+
+        // Build XLSX directly with formula cell -> neutralized inside inlineStr XML
+        $xlsxBuilder = app(\App\Modules\Reporting\Services\Exporters\XlsxExportBuilder::class);
+        $xlsxBytes = $xlsxBuilder->build([
+            'columns' => [['key' => 'formula', 'label_en' => 'Formula']],
+            'rows' => [['formula' => '=1+1']],
+            'metadata' => [],
+        ]);
+        $tmpZip = tempnam(sys_get_temp_dir(), 'idms_xlsx_');
+        file_put_contents($tmpZip, $xlsxBytes);
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($tmpZip) === true);
+        $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        @unlink($tmpZip);
+
+        $this->assertStringContainsString("'=1+1", $sheetXml);
+    }
 }

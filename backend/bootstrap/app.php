@@ -31,8 +31,16 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Core\Http\Middleware\RequireRole::class,
         ]);
 
-        // Trust proxies for HTTPS behind Government WAF/Reverse Proxy
-        $middleware->trustProxies(at: '*');
+        // Trust proxies only when explicitly configured via TRUSTED_PROXIES (fail closed)
+        $trustedProxies = env('TRUSTED_PROXIES');
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $proxyList = array_values(array_filter(array_map('trim', explode(',', $trustedProxies))));
+            if (!empty($proxyList)) {
+                $middleware->trustProxies(
+                    at: count($proxyList) === 1 && $proxyList[0] === '*' ? '*' : $proxyList
+                );
+            }
+        }
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Centralized API Exception Formatting for IDMS
@@ -86,6 +94,20 @@ return Application::configure(basePath: dirname(__DIR__))
                     ],
                     'timestamp' => now()->toIso8601String(),
                 ], 404);
+            }
+        });
+
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                $status = $e->getStatusCode();
+                return response()->json([
+                    'success' => false,
+                    'error' => [
+                        'code' => $status === 429 ? 'RATE_LIMIT_EXCEEDED' : 'HTTP_ERROR',
+                        'message' => $e->getMessage() ?: 'Request could not be completed.',
+                    ],
+                    'timestamp' => now()->toIso8601String(),
+                ], $status, $e->getHeaders());
             }
         });
 
